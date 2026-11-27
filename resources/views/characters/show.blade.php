@@ -18,9 +18,14 @@
                 @include('characters.partials.portrait')
                 <div class="sb-hero-name">
                     <strong>{{ $character->name }}</strong>
-                    <p>{{ $character->class_name }}</p>
+                    <p>{{ $character->class_name }} · {{ $character->castingType() }}</p>
                 </div>
                 <span class="sb-hero-level">Nv. {{ $character->level }}</span>
+                <div class="sb-casting-stats sb-grimoire-stats">
+                    <div><span>Proficiência</span><strong>{{ sprintf('%+d', $character->proficiencyBonus()) }}</strong></div>
+                    <div><span>CD</span><strong>{{ $character->spellSaveDc() }}</strong></div>
+                    <div><span>Ataque mágico</span><strong>{{ sprintf('%+d', $character->spellAttackBonus()) }}</strong></div>
+                </div>
                 <div class="sb-hero-counts">
                     <div><strong>{{ $spells->count() }}</strong><span>Feitiços</span></div>
                     <div><strong>{{ $spells->filter(fn ($spell) => $spell->pivot->prepared)->count() }}</strong><span>Preparados</span></div>

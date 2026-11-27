@@ -107,7 +107,12 @@ class CharacterController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:100'],
-            'class_name' => ['required', Rule::in(array_keys(Character::CLASSES))],
+            'class_name' => ['required', 'string', 'max:60'],
+            'caster_type' => ['required', Rule::in(array_keys(Character::CASTING_TYPES))],
+            'casting_ability' => ['required', Rule::in(array_keys(Character::ABILITIES))],
+            'casting_score' => ['required', 'integer', 'between:1,30'],
+            'spell_save_dc_bonus' => ['required', 'integer', 'between:-20,20'],
+            'spell_attack_bonus_extra' => ['required', 'integer', 'between:-20,20'],
             'level' => ['required', 'integer', 'between:1,20'],
             'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048', 'dimensions:max_width=4000,max_height=4000'],
             'remove_image' => ['sometimes', 'boolean'],

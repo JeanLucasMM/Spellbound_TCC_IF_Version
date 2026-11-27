@@ -275,3 +275,22 @@ body.sb-app {
 .sb-hero-counts strong { color:var(--app-wine); font:700 20px/1.15 Georgia,serif; }
 .sb-hero-counts span { color:var(--app-muted); font-size:9px; text-transform:uppercase; letter-spacing:.06em; font-weight:700; }
 @media(max-width:680px) { .sb-grimoire-top,.sb-grimoire-identity { flex-wrap:wrap; } .sb-hero-name { flex:1; } .sb-hero-counts { margin-left:0; width:100%; } .sb-hero-counts div { flex:1; } .sb-character-form .sb-portrait-field { flex-direction:column; align-items:flex-start; } .sb-portrait-field .sb-field { width:100%; } }
+
+.sb-character-form { max-width:740px; }
+.sb-class-suggestions { margin-top:7px; color:var(--app-muted); font-size:11px; }
+.sb-class-suggestions summary { cursor:pointer; width:fit-content; font-weight:700; }
+.sb-class-options { display:flex; flex-wrap:wrap; gap:5px; padding-top:7px; }
+.sb-class-options .sb-action { min-height:28px; padding:4px 8px; font-size:11px; }
+.sb-casting-settings { display:grid; gap:13px; border:1px solid var(--app-line); background:var(--app-paper-alt); border-radius:15px; padding:17px; }
+.sb-casting-settings h2 { margin:0; color:var(--app-wine); font:700 22px/1.1 Georgia,serif; }
+.sb-casting-settings h3 { margin:1px 0 0; color:var(--app-wine); font:700 17px/1.2 Georgia,serif; }
+.sb-casting-output { display:grid; place-items:center; min-height:44px; border:1px solid var(--app-line); border-radius:8px; background:var(--app-paper); color:var(--app-wine); font:700 19px Georgia,serif; }
+.sb-casting-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); overflow:hidden; border:1px solid var(--app-line); border-radius:14px; background:var(--app-paper); }
+.sb-casting-stats > div { display:grid; gap:5px; text-align:center; padding:10px 8px; }
+.sb-casting-stats > div + div { border-left:1px solid var(--app-line); }
+.sb-casting-stats span { color:var(--app-muted); font-size:10px; text-transform:uppercase; font-weight:700; letter-spacing:.04em; }
+.sb-casting-stats strong { color:var(--app-wine); font:700 25px/1 Georgia,serif; }
+.sb-grimoire-stats { flex:1; min-width:235px; max-width:340px; }
+.sb-grimoire-identity { flex-wrap:wrap; }
+.sb-grimoire-identity .sb-hero-counts { margin-left:auto; }
+@media(max-width:740px) { .sb-grimoire-stats { max-width:none; flex-basis:100%; } .sb-grimoire-identity .sb-hero-counts { width:100%; } }

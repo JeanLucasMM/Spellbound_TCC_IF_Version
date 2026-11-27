@@ -19,12 +19,12 @@ class CharacterTest extends TestCase
     {
         $user = User::factory()->create();
         $this->withoutVite();
-        $this->actingAs($user)->post(route('characters.store'), ['name' => 'Liana', 'class_name' => 'Clérigo', 'level' => 5])->assertRedirect();
+        $this->actingAs($user)->post(route('characters.store'), ['name' => 'Liana', 'class_name' => 'Clérigo', 'level' => 5, 'caster_type' => 'full', 'casting_ability' => 'wisdom', 'casting_score' => 16, 'spell_save_dc_bonus' => 0, 'spell_attack_bonus_extra' => 0])->assertRedirect();
         $character = Character::where('user_id', $user->id)->firstOrFail();
         $this->get(route('dashboard'))->assertOk()->assertSee('Liana');
         $this->get(route('characters.show', $character))->assertOk();
-        $this->patch(route('characters.update', $character), ['name' => 'Liana', 'class_name' => 'Clérigo', 'level' => 21])->assertSessionHasErrors('level');
-        $this->patch(route('characters.update', $character), ['name' => 'Liana', 'class_name' => 'Clérigo', 'level' => 6])->assertRedirect();
+        $this->patch(route('characters.update', $character), ['name' => 'Liana', 'class_name' => 'Clérigo', 'level' => 21, 'caster_type' => 'full', 'casting_ability' => 'wisdom', 'casting_score' => 16, 'spell_save_dc_bonus' => 0, 'spell_attack_bonus_extra' => 0])->assertSessionHasErrors('level');
+        $this->patch(route('characters.update', $character), ['name' => 'Liana', 'class_name' => 'Clérigo', 'level' => 6, 'caster_type' => 'full', 'casting_ability' => 'wisdom', 'casting_score' => 16, 'spell_save_dc_bonus' => 0, 'spell_attack_bonus_extra' => 0])->assertRedirect();
         $this->assertDatabaseHas('characters', ['id' => $character->id, 'level' => 6]);
         $this->delete(route('characters.destroy', $character))->assertRedirect(route('dashboard'));
         $this->assertDatabaseMissing('characters', ['id' => $character->id]);
@@ -75,7 +75,7 @@ class CharacterTest extends TestCase
         $owner = User::factory()->create();
         $visitor = User::factory()->create();
         $image = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jP1sAAAAASUVORK5CYII=');
-        $data = ['name' => 'Liana', 'class_name' => 'Clérigo', 'level' => 5];
+        $data = ['name' => 'Liana', 'class_name' => 'Clérigo', 'level' => 5, 'caster_type' => 'full', 'casting_ability' => 'wisdom', 'casting_score' => 16, 'spell_save_dc_bonus' => 0, 'spell_attack_bonus_extra' => 0];
 
         $this->actingAs($owner)->post(route('characters.store'), $data + [
             'image' => UploadedFile::fake()->createWithContent('portrait.png', $image),
@@ -95,6 +95,33 @@ class CharacterTest extends TestCase
         $this->patch(route('characters.update', $character), $data + ['remove_image' => 1])->assertRedirect();
         $this->assertNull($character->fresh()->image_path);
         Storage::disk('local')->assertMissing($replacement);
+    }
+
+    public function test_custom_class_and_spellcasting_calculations(): void
+    {
+        $user = User::factory()->create();
+        $this->withoutVite();
+        $data = [
+            'name' => 'Aventureiro', 'class_name' => 'Cavaleiro das Estrelas', 'level' => 9,
+            'caster_type' => 'half_up', 'casting_ability' => 'charisma', 'casting_score' => 18,
+            'spell_save_dc_bonus' => 1, 'spell_attack_bonus_extra' => 2,
+        ];
+        $this->actingAs($user)->post(route('characters.store'), $data)->assertRedirect();
+        $character = Character::where('user_id', $user->id)->firstOrFail();
+        $this->assertSame('Cavaleiro das Estrelas', $character->class_name);
+        $this->assertSame(4, $character->proficiencyBonus());
+        $this->assertSame(4, $character->castingModifier());
+        $this->assertSame(17, $character->spellSaveDc());
+        $this->assertSame(10, $character->spellAttackBonus());
+        $this->get(route('characters.show', $character))->assertOk()->assertSee('Cavaleiro das Estrelas')->assertSee('+10');
+        $this->patch(route('characters.update', $character), array_replace($data, ['level' => 17, 'casting_score' => 9]))->assertRedirect();
+        $character->refresh();
+        $this->assertSame(6, $character->proficiencyBonus());
+        $this->assertSame(-1, $character->castingModifier());
+        $this->assertSame(14, $character->spellSaveDc());
+        $this->assertSame(7, $character->spellAttackBonus());
+        $this->patch(route('characters.update', $character), array_replace($data, ['casting_score' => 31]))->assertSessionHasErrors('casting_score');
+        $this->patch(route('characters.update', $character), array_replace($data, ['caster_type' => 'invalid']))->assertSessionHasErrors('caster_type');
     }
 
     private function character(User $user): Character

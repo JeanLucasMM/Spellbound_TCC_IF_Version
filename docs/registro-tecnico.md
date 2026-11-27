@@ -60,3 +60,11 @@ Autenticação, personagens simplificados, biblioteca e grimório, espaços de m
 - Cadastro e edição recebem imagem opcional em JPG, PNG ou WebP, até 2 MB e dimensões máximas de 4000 × 4000 pixels. A coluna `characters.image_path` armazena o caminho; o arquivo é mantido no disco local privado e servido por rota autenticada com autorização do proprietário. Não há nova tabela.
 - Retrato compartilhado no painel e no grimório, com prévia local, substituição e remoção. Exclusão individual do personagem remove o arquivo; limpeza de arquivos após exclusão da conta inteira ainda deve ser tratada na revisão de segurança. Não há editor de recorte ou zoom nesta etapa.
 - Cálculo de espaços, CD, ataque e conjuração permanecem pendentes. Testes de upload, autorização e substituição preparados; execução completa de Blade e PHPUnit depende do ambiente Laravel.
+
+
+## V1.0.6 — configuração de conjuração
+
+- Classe de texto livre com sugestões opcionais, progressão de conjuração independente e atributo configurável. Reaproveitamento do conceito de perfil livre e bônus separados do modal de configuração de conjuração do Spellbound original, mantendo um único perfil por personagem.
+- Cinco colunas adicionais em `characters`: progressão, atributo, valor do atributo, bônus de CD e bônus de ataque. Os valores derivados não são armazenados: proficiência por nível, modificador do atributo, CD e ataque são calculados pelo modelo. Prévia reativa no formulário e apresentação no cabeçalho do grimório.
+- Personagens existentes são preservados e recebem progressão/atributo conforme a classe anteriormente cadastrada, valor inicial 10 e bônus zero; o usuário deve ajustar os valores reais. Progressão personalizada fica disponível para a futura implementação dos espaços de magia, ainda não implementados.
+- Testes de cadastro de classe livre, cálculo e validação de entradas preparados; execução completa no ambiente Laravel pendente.
