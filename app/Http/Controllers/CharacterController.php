@@ -1,0 +1,128 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Character;
+use App\Models\Spell;
+use App\Models\SpellCollection;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+use Illuminate\View\View;
+
+class CharacterController extends Controller
+{
+    public function index(Request $request): View
+    {
+        $characters = Character::where('user_id', $request->user()->id)
+            ->withCount('spells')->orderBy('name')->get();
+
+        return view('dashboard', compact('characters'));
+    }
+
+    public function create(): View
+    {
+        return view('characters.form', ['character' => new Character(['level' => 1])]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $data = $this->validateCharacter($request);
+        $character = Character::create($data + ['user_id' => $request->user()->id]);
+
+        return to_route('characters.show', $character)->with('status', 'Personagem criado.');
+    }
+
+    public function show(Request $request, Character $character): View
+    {
+        abort_unless($character->isOwnedBy($request->user()), 403);
+
+        $filters = $request->validate([
+            'search' => ['nullable', 'string', 'max:150'],
+            'collection' => ['nullable', 'integer'],
+        ]);
+        $collections = SpellCollection::where(fn ($query) => $query->where('type', 'official')->orWhere('user_id', $request->user()->id))
+            ->orderBy('type')->orderBy('name')->get();
+        abort_if(isset($filters['collection']) && ! $collections->contains('id', $filters['collection']), 404);
+
+        $spells = $character->spells()->with('collection')->orderBy('level')->orderBy('name')->get();
+        $reading = $spells->firstWhere('id', $request->integer('spell')) ?? $spells->first();
+        $available = Spell::whereIn('spell_collection_id', $collections->pluck('id'))
+            ->whereNotIn('id', $spells->pluck('id'))
+            ->when(isset($filters['collection']), fn ($query) => $query->where('spell_collection_id', $filters['collection']))
+            ->when(isset($filters['search']) && trim($filters['search']) !== '', fn ($query) => $query->where('name', 'like', '%'.$filters['search'].'%'))
+            ->with('collection')->orderBy('level')->orderBy('name')->paginate(12)->withQueryString();
+
+        return view('characters.show', compact('character', 'spells', 'reading', 'collections', 'available'));
+    }
+
+    public function edit(Request $request, Character $character): View
+    {
+        abort_unless($character->isOwnedBy($request->user()), 403);
+
+        return view('characters.form', compact('character'));
+    }
+
+    public function update(Request $request, Character $character): RedirectResponse
+    {
+        abort_unless($character->isOwnedBy($request->user()), 403);
+        $previousImage = $character->image_path;
+        $character->update($this->validateCharacter($request));
+
+        if ($previousImage && $previousImage !== $character->image_path) {
+            Storage::disk('local')->delete($previousImage);
+        }
+
+        return to_route('characters.show', $character)->with('status', 'Personagem atualizado.');
+    }
+
+    public function destroy(Request $request, Character $character): RedirectResponse
+    {
+        abort_unless($character->isOwnedBy($request->user()), 403);
+        $image = $character->image_path;
+        $character->delete();
+
+        if ($image) {
+            Storage::disk('local')->delete($image);
+        }
+
+        return to_route('dashboard')->with('status', 'Personagem excluído.');
+    }
+
+    public function image(Request $request, Character $character): StreamedResponse
+    {
+        abort_unless($character->isOwnedBy($request->user()), 403);
+        $disk = Storage::disk('local');
+        abort_unless($character->image_path && $disk->exists($character->image_path), 404);
+
+        return $disk->response($character->image_path, null, [
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    private function validateCharacter(Request $request): array
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:100'],
+            'class_name' => ['required', Rule::in(array_keys(Character::CLASSES))],
+            'level' => ['required', 'integer', 'between:1,20'],
+            'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048', 'dimensions:max_width=4000,max_height=4000'],
+            'remove_image' => ['sometimes', 'boolean'],
+        ]);
+
+        unset($data['image'], $data['remove_image']);
+
+        if ($request->hasFile('image')) {
+            $path = $request->file('image')->store('characters', 'local');
+            abort_unless($path, 500);
+            $data['image_path'] = $path;
+        } elseif ($request->boolean('remove_image')) {
+            $data['image_path'] = null;
+        }
+
+        return $data;
+    }
+}

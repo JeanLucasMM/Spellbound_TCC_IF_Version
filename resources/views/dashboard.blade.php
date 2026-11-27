@@ -17,16 +17,23 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
             </a>
         </header>
-        <section class="sb-panel" aria-labelledby="characters-title">
-            <h2 id="characters-title">Personagens</h2>
-            <div class="sb-empty">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M12 2.5 19.7 5.6v6c0 5.1-3.7 8.4-7.7 10.2-4-1.8-7.7-5.1-7.7-10.2v-6L12 2.5Z"/>
-                    <circle cx="12" cy="9.3" r="2.4"/>
-                    <path d="M7.5 16.8c.5-2.4 2.1-3.7 4.5-3.7s4 1.3 4.5 3.7"/>
-                </svg>
-                <p>Nenhum personagem cadastrado.</p>
-            </div>
-        </section>
+        @if(session('status'))<p class="sb-status" role="status">{{ session('status') }}</p>@endif
+        <header class="sb-section-header sb-character-heading">
+            <div><h1>Personagens</h1></div>
+            <a class="sb-action" href="{{ route('characters.create') }}">+ Novo personagem</a>
+        </header>
+        <div class="sb-character-grid">
+            @forelse($characters as $character)
+                <article class="sb-character-card">
+                    <a href="{{ route('characters.show', $character) }}" class="sb-character-cover">
+                        @include('characters.partials.portrait')
+                        <div><h2>{{ $character->name }}</h2><p>{{ $character->class_name }} · Nível {{ $character->level }}</p></div>
+                    </a>
+                    <div class="sb-character-foot"><span>{{ $character->spells_count }} feitiço(s)</span><a class="sb-action sb-outline" href="{{ route('characters.edit', $character) }}">Editar</a><a class="sb-action" href="{{ route('characters.show', $character) }}">Abrir grimório</a></div>
+                </article>
+            @empty
+                <section class="sb-panel sb-empty sb-character-empty"><p>Nenhum personagem cadastrado.</p><a href="{{ route('characters.create') }}" class="sb-action">Criar personagem</a></section>
+            @endforelse
+        </div>
     </section>
 </x-app-layout>

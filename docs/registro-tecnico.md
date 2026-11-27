@@ -34,3 +34,29 @@
 ## Delimitação acadêmica
 
 Autenticação, personagens simplificados, biblioteca e grimório, espaços de magia, conjuração e conteúdo personalizado. Excluem-se campanhas, combate, NPCs, inventário, modo mestre e ficha completa. A documentação técnica definitiva e a revisão do artigo serão produzidas a partir da implementação consolidada. A eficácia e a redução do esforço cognitivo dependem de avaliação e não são presumidas.
+
+## V1.0.3 — perfil e biblioteca de feitiços
+
+- Perfil adaptado ao layout autenticado com a paleta vinho/pergaminho, temas claro e escuro, formulários em português e confirmação de exclusão de conta. Mantidos controllers, validações e rotas de autenticação do Breeze.
+- Biblioteca independente de personagens, com criação, edição e exclusão de coleções homebrew e de feitiços; busca por nome, círculo e escola. Coleções oficiais são consultáveis, mas somente coleções pessoais podem ser alteradas pelo usuário autenticado.
+- Duas entidades iniciais: `spell_collections` (usuário opcional, nome e tipo) e `spells` (chave estrangeira da coleção e dados de conjuração). O nome de uma coleção pessoal é único por usuário. A exclusão de coleção não vazia é recusada na interface e no controller.
+- Coleções como “Campanha do Jean” são agrupamentos pessoais, não um módulo de campanhas. Os feitiços não pertencem a um personagem; o vínculo muitos-para-muitos com personagens será implementado posteriormente.
+- Importação de fontes externas e licenciamento ainda pendentes; nenhum catálogo de terceiros distribuído nesta versão. Previsão de fontes oficiais organizadas por livro, com homebrews separados por coleção.
+- Testes de autorização e operações de biblioteca preparados para execução local. Validação funcional, compilação Blade e migrations no ambiente do desenvolvedor ainda pendentes.
+
+
+## V1.0.4 — catálogo e personagens
+
+- V1.0.3 confirmada funcional pelo desenvolvedor. Biblioteca reorganizada com base nos arquivos `characters/components/spells/overview.blade.php`, `catalog-modal.blade.php` e `detail-modal.blade.php` do Spellbound original: gavetas por círculo, linhas compactas com selo e informações de conjuração, área de leitura independente. Os componentes Blade de linha e leitura são compartilhados entre biblioteca e grimório.
+- Cadastro, listagem, edição e exclusão de personagens com nome, classe de conjuração e nível de 1 a 20. A categoria de conjuração deriva da classe selecionada; multiclasses e cálculo de espaços de magia ficam fora desta entrega. Não há fichas completas.
+- Criadas as tabelas `characters` e `character_spells`, com chaves estrangeiras, exclusão em cascata dos vínculos e restrição de unicidade do par personagem/feitiço. O mesmo feitiço pode ser vinculado a diferentes personagens, com estado de preparação independente. Remover o vínculo ou excluir o personagem não exclui o feitiço da biblioteca.
+- Busca e filtro por coleção permitem adicionar feitiços existentes, sem criar homebrews dentro da ficha. Controllers validam propriedade do personagem e visibilidade do feitiço. Exclusão de feitiço da biblioteca remove seus vínculos.
+- Testes de CRUD, reutilização e autorização preparados; execução completa do Laravel e avaliação visual local pendentes. Importação de conteúdo externo, cálculo de espaços de magia e conjuração permanecem pendentes.
+
+
+## V1.0.5 — identidade do personagem no grimório
+
+- Cabeçalho adaptado da estrutura visual de `characters/components/spells/overview.blade.php` e da identidade de `hero-header.blade.php` do Spellbound original: retrato, nome, classe e nível, ações compactas e contadores de feitiços. Sem dependências da ficha completa.
+- Cadastro e edição recebem imagem opcional em JPG, PNG ou WebP, até 2 MB e dimensões máximas de 4000 × 4000 pixels. A coluna `characters.image_path` armazena o caminho; o arquivo é mantido no disco local privado e servido por rota autenticada com autorização do proprietário. Não há nova tabela.
+- Retrato compartilhado no painel e no grimório, com prévia local, substituição e remoção. Exclusão individual do personagem remove o arquivo; limpeza de arquivos após exclusão da conta inteira ainda deve ser tratada na revisão de segurança. Não há editor de recorte ou zoom nesta etapa.
+- Cálculo de espaços, CD, ataque e conjuração permanecem pendentes. Testes de upload, autorização e substituição preparados; execução completa de Blade e PHPUnit depende do ambiente Laravel.
