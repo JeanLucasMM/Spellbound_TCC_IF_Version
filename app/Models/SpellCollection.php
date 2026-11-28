@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class SpellCollection extends Model
 {
-    protected $fillable = ['user_id', 'name', 'type'];
+    protected $fillable = ['user_id', 'name', 'type', 'source_code'];
 
     public function user(): BelongsTo
     {

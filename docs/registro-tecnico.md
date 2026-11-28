@@ -68,3 +68,26 @@ Autenticação, personagens simplificados, biblioteca e grimório, espaços de m
 - Cinco colunas adicionais em `characters`: progressão, atributo, valor do atributo, bônus de CD e bônus de ataque. Os valores derivados não são armazenados: proficiência por nível, modificador do atributo, CD e ataque são calculados pelo modelo. Prévia reativa no formulário e apresentação no cabeçalho do grimório.
 - Personagens existentes são preservados e recebem progressão/atributo conforme a classe anteriormente cadastrada, valor inicial 10 e bônus zero; o usuário deve ajustar os valores reais. Progressão personalizada fica disponível para a futura implementação dos espaços de magia, ainda não implementados.
 - Testes de cadastro de classe livre, cálculo e validação de entradas preparados; execução completa no ambiente Laravel pendente.
+
+## V1.0.7 — revisão visual do grimório
+
+- Cabeçalho expandido para a largura útil da área de trabalho, com identidade do personagem, busca e filtro de preparados, CD e ataque centralizados. Reaproveitada a organização de `overview.blade.php` do Spellbound original, com gavetas de círculo e selos geométricos dourados.
+- Catálogo de adição transferido para uma janela modal com lista paginada e prévia, inspirado em `catalog-modal.blade.php`. A leitura individual segue a composição de `detail-modal.blade.php`. A preparação pode ser alterada diretamente na linha, mantendo o estado de cada vínculo.
+- Mantidas as tabelas, rotas e regras de autorização anteriores. Busca no grimório ocorre na interface; o catálogo continua filtrado e paginado no servidor. Não foram adicionados espaços de magia, conjuração, descansos ou dependências nesta revisão. Validação visual e execução completa de testes locais pendentes.
+
+
+## V1.0.8 — espaços de magia e conjuração
+
+- V1.0.7 aprovada pelo desenvolvedor. Reutilizadas as tabelas de progressão e as regras de recuperação de `SpellcastingProgressionService.php` e `SpellRestRecoveryService.php` do projeto original, além dos marcadores de `overview.blade.php`. Um único perfil por personagem, sem multiclasses.
+- A tabela `character_spell_slots` possui chave estrangeira de personagem, tipo (comum ou pacto), círculo, capacidade e quantidade disponível, com unicidade por personagem/tipo/círculo. A capacidade segue a progressão selecionada; o estado é preservado entre sessões. Progressão personalizada permite definir capacidades de 0 a 20 por círculo. Ao mudar a progressão, os espaços são sincronizados; espaços novos começam disponíveis e aumentos de capacidade adicionam apenas a diferença.
+- Descanso curto recupera espaços de pacto; descanso longo recupera todos. Conjuração por espaço exige feitiço preparado e espaço disponível de círculo igual ou superior; truques e rituais elegíveis não gastam espaços. A concentração ativa é registrada por uma FK opcional em `characters`, com confirmação de substituição e encerramento manual. A remoção do vínculo encerra a concentração correspondente. Não há cronômetro de combate nem automação de efeitos.
+- Operações autorizadas por proprietário e serializadas por transação com bloqueio do personagem. A seleção de espaço e a disponibilidade são verificadas no servidor. A progressão de pacto não inclui Arcanum Místico; usos gratuitos individuais, multiclasses, limites de preparação e temporizadores não fazem parte desta entrega.
+- Catálogo externo ainda pendente. Testes de progressão, consumo, recuperação, concentração e autorização preparados para execução local. Não se presume validação de usabilidade nem execução integral de PHPUnit/Blade no ambiente de preparação do pacote.
+
+## V1.0.9 — Formulário e catálogo externo
+
+- Formulário de criação/edição dividido em identidade e conjuração, com grade responsiva, retrato compacto e resumo calculado preservado.
+- Importador Artisan `spells:import`, adaptado de `FiveEToolsClient`, `FiveEToolsSpellImporter`, `FiveEToolsSpellNormalizer`, `FiveEToolsTextFormatter` e `SpellStructuredContentRenderer` do projeto original; sem tabela de histórico de importações. O código de fonte identifica a coleção e a chave externa identifica o feitiço por fonte e nome. Reimportação atualiza o registro existente sem excluir vínculos nem homebrews. Cada fonte é importada em uma transação.
+- Descrições e aprimoramentos estruturados são armazenados em JSON, além do texto normalizado. O leitor compartilhado apresenta listas, tabelas e dados destacados, com escaping do conteúdo. Metadados de escola, tempo, alcance e duração são normalizados em português; os textos externos não são traduzidos automaticamente. A adaptação não inclui o glossário interativo completo do original.
+- O padrão importa apenas registros marcados `srd52`; outras fontes/conteúdos exigem autorização expressa (`--include-non-srd`). A marcação de origem não substitui a conferência da licença e da correspondência ao SRD. Conteúdo de terceiros não é distribuído no pacote. Antes de publicação acadêmica, conferir os textos com o SRD 5.2 e incluir a atribuição exigida pela licença CC BY 4.0 (https://dnd.wizards.com/resources/systems-reference-document). Nomes e descrições das fontes são preservados para rastreabilidade.
+- Testes com respostas HTTP simuladas preparados. O acesso remoto e a execução integral das migrations/testes no Laravel ainda precisam ser validados localmente.

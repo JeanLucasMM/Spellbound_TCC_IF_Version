@@ -1,0 +1,59 @@
+@php($catalogReading = $available->firstWhere('id', request()->integer('catalog_spell')) ?? $available->first())
+<dialog class="sb-grimoire-dialog sb-catalog-dialog" id="spell-catalog" aria-labelledby="spell-catalog-title" @if(request()->boolean('catalog')) data-auto-open @endif>
+    <div class="sb-dialog-shell">
+        <header class="sb-dialog-header">
+            <div class="sb-grimoire-title">
+                <span class="sb-grimoire-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 5h14v14H5zM8 8h8m-8 4h8m-8 4h5"/></svg></span>
+                <div><small>Catálogo do Grimório</small><h2 id="spell-catalog-title">Escolher feitiços</h2></div>
+            </div>
+            <form class="sb-dialog-filters" method="GET" action="{{ route('characters.show', $character) }}">
+                <input type="hidden" name="catalog" value="1">
+                <input type="search" name="search" value="{{ request('search') }}" placeholder="Buscar por nome..." aria-label="Buscar no catálogo">
+                <select name="collection" aria-label="Coleção"><option value="">Todas as coleções</option>@foreach($collections as $collection)<option value="{{ $collection->id }}" @selected((string) request('collection') === (string) $collection->id)>{{ $collection->name }}</option>@endforeach</select>
+                <button class="sb-action sb-outline" type="submit">Filtrar</button>
+            </form>
+            <button class="sb-dialog-close" type="button" data-dialog-close aria-label="Fechar catálogo">×</button>
+        </header>
+        @if(session('status') && request()->boolean('catalog'))<p class="sb-dialog-status" role="status">{{ session('status') }}</p>@endif
+        <div class="sb-dialog-catalog-body">
+            <div class="sb-dialog-list">
+                <div class="sb-dialog-list-head"><span>{{ $available->total() }} feitiço(s) disponível(is)</span><a href="{{ route('spells.index') }}">Biblioteca</a></div>
+                @forelse($available as $spell)
+                    <div @class(['sb-dialog-catalog-row', 'is-selected' => $catalogReading?->id === $spell->id])>
+                        <a href="{{ request()->fullUrlWithQuery(['catalog' => 1, 'catalog_spell' => $spell->id, 'spell' => null]) }}" class="sb-dialog-spell-link" @if($catalogReading?->id === $spell->id) aria-current="true" @endif>
+                            @include('spells.partials.row', ['spell' => $spell])
+                        </a>
+                        <form method="POST" action="{{ route('characters.spells.store', $character) }}">
+                            @csrf
+                            <input type="hidden" name="spell_id" value="{{ $spell->id }}">
+                            <input type="hidden" name="catalog" value="1">
+                            <button class="sb-action sb-outline sb-dialog-add" type="submit" aria-label="Adicionar {{ $spell->name }}" title="Adicionar ao grimório">+</button>
+                        </form>
+                    </div>
+                @empty
+                    <div class="sb-grimoire-empty"><p>Nenhum feitiço disponível.</p></div>
+                @endforelse
+                @if($available->hasPages())
+                    <nav class="sb-pagination" aria-label="Paginação">
+                        @if($available->previousPageUrl())<a class="sb-action sb-outline" href="{{ $available->appends(['catalog' => 1, 'catalog_spell' => null])->previousPageUrl() }}">Anterior</a>@endif
+                        <span>{{ $available->currentPage() }} / {{ $available->lastPage() }}</span>
+                        @if($available->nextPageUrl())<a class="sb-action sb-outline" href="{{ $available->appends(['catalog' => 1, 'catalog_spell' => null])->nextPageUrl() }}">Próxima</a>@endif
+                    </nav>
+                @endif
+            </div>
+            @if($catalogReading)
+                <section class="sb-dialog-preview" aria-label="Prévia do feitiço">
+                    @include('spells.partials.reader', ['spell' => $catalogReading])
+                    <form class="sb-reader-actions" method="POST" action="{{ route('characters.spells.store', $character) }}">
+                        @csrf
+                        <input type="hidden" name="spell_id" value="{{ $catalogReading->id }}">
+                        <input type="hidden" name="catalog" value="1">
+                        <button class="sb-action" type="submit">+ Adicionar ao grimório</button>
+                    </form>
+                </section>
+            @else
+                <section class="sb-dialog-preview sb-grimoire-empty"><p>Selecione um feitiço para consultar sua descrição.</p></section>
+            @endif
+        </div>
+    </div>
+</dialog>

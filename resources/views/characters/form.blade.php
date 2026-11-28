@@ -1,7 +1,8 @@
 <x-app-layout>
+    <div class="sb-character-editor">
     <header class="sb-section-header">
         <div><h1>{{ $character->exists ? 'Editar personagem' : 'Novo personagem' }}</h1></div>
-        <a class="sb-action sb-outline" href="{{ route('dashboard') }}">Voltar</a>
+        <a class="sb-action sb-outline" href="{{ $character->exists ? route('characters.show', $character) : route('dashboard') }}">Voltar</a>
     </header>
     <section class="sb-panel sb-character-form">
         @if($errors->any())<div class="sb-notice" role="alert">@foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
@@ -27,6 +28,9 @@
         }" method="POST" enctype="multipart/form-data" action="{{ $character->exists ? route('characters.update', $character) : route('characters.store') }}">
             @csrf
             @if($character->exists) @method('PATCH') @endif
+            <div class="sb-character-editor-grid">
+            <section class="sb-character-identity">
+                <h2>Identidade</h2>
             <div class="sb-portrait-field" x-data="{ preview: null }">
                 <div class="sb-form-portrait">
                     <div x-show="!preview">@include('characters.partials.portrait')</div>
@@ -41,7 +45,7 @@
                     @endif
                 </div>
             </div>
-            <div class="sb-field"><label for="name">Nome do personagem</label><input id="name" name="name" value="{{ old('name', $character->name) }}" maxlength="100" required autofocus></div>
+            <div class="sb-field"><label for="name">Nome do personagem</label><input id="name" name="name" value="{{ old('name', $character->name) }}" maxlength="100" required></div>
             <div class="sb-editor-grid">
                 <div class="sb-field">
                     <label for="class_name">Classe</label>
@@ -57,6 +61,7 @@
                 </div>
                 <div class="sb-field"><label for="level">Nível</label><input type="number" id="level" name="level" min="1" max="20" x-model.number="level" value="{{ old('level', $character->level) }}" required></div>
             </div>
+            </section>
             <section class="sb-casting-settings">
                 <h2>Conjuração</h2>
                 <div class="sb-editor-grid">
@@ -76,7 +81,11 @@
                     <div><span>Ataque mágico</span><strong x-text="signed(attack)">{{ sprintf('%+d', $character->spellAttackBonus()) }}</strong></div>
                 </div>
             </section>
-            <button class="sb-action" type="submit">{{ $character->exists ? 'Salvar alterações' : 'Criar personagem' }}</button>
+            </div>
+            <div class="sb-character-editor-actions">
+                <a class="sb-action sb-outline" href="{{ $character->exists ? route('characters.show', $character) : route('dashboard') }}">Cancelar</a>
+                <button class="sb-action" type="submit">{{ $character->exists ? 'Salvar alterações' : 'Criar personagem' }}</button>
+            </div>
         </form>
         @if($character->exists)
             <form class="sb-character-delete" method="POST" action="{{ route('characters.destroy', $character) }}" onsubmit="return confirm('Excluir este personagem e seu grimório? Os feitiços da biblioteca serão preservados.')">
@@ -85,4 +94,5 @@
             </form>
         @endif
     </section>
+    </div>
 </x-app-layout>

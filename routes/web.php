@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\CharacterController;
+use App\Http\Controllers\CharacterCastingController;
 use App\Http\Controllers\CharacterSpellController;
 use App\Http\Controllers\SpellCollectionController;
 use App\Http\Controllers\SpellController;
@@ -22,6 +23,11 @@ Route::middleware('auth')->group(function () {
     Route::resource('spells', SpellController::class)->except('show');
     Route::get('/characters/{character}/image', [CharacterController::class, 'image'])->name('characters.image');
     Route::resource('characters', CharacterController::class)->except('index');
+    Route::patch('/characters/{character}/slots', [CharacterCastingController::class, 'updateSlot'])->name('characters.slots.update');
+    Route::patch('/characters/{character}/slots/configure', [CharacterCastingController::class, 'configure'])->name('characters.slots.configure');
+    Route::post('/characters/{character}/rest', [CharacterCastingController::class, 'rest'])->name('characters.rest');
+    Route::post('/characters/{character}/spells/{spell}/cast', [CharacterCastingController::class, 'cast'])->name('characters.spells.cast');
+    Route::delete('/characters/{character}/concentration', [CharacterCastingController::class, 'stopConcentration'])->name('characters.concentration.destroy');
     Route::post('/characters/{character}/spells', [CharacterSpellController::class, 'store'])->name('characters.spells.store');
     Route::patch('/characters/{character}/spells/{spell}', [CharacterSpellController::class, 'update'])->name('characters.spells.update');
     Route::delete('/characters/{character}/spells/{spell}', [CharacterSpellController::class, 'destroy'])->name('characters.spells.destroy');

@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Character extends Model
 {
@@ -33,6 +34,29 @@ class Character extends Model
     public const ABILITIES = [
         'strength' => 'Força', 'dexterity' => 'Destreza', 'constitution' => 'Constituição',
         'intelligence' => 'Inteligência', 'wisdom' => 'Sabedoria', 'charisma' => 'Carisma',
+    ];
+
+    private const SLOT_TABLE = [
+        1 => [2,0,0,0,0,0,0,0,0],
+        2 => [3,0,0,0,0,0,0,0,0],
+        3 => [4,2,0,0,0,0,0,0,0],
+        4 => [4,3,0,0,0,0,0,0,0],
+        5 => [4,3,2,0,0,0,0,0,0],
+        6 => [4,3,3,0,0,0,0,0,0],
+        7 => [4,3,3,1,0,0,0,0,0],
+        8 => [4,3,3,2,0,0,0,0,0],
+        9 => [4,3,3,3,1,0,0,0,0],
+        10 => [4,3,3,3,2,0,0,0,0],
+        11 => [4,3,3,3,2,1,0,0,0],
+        12 => [4,3,3,3,2,1,0,0,0],
+        13 => [4,3,3,3,2,1,1,0,0],
+        14 => [4,3,3,3,2,1,1,0,0],
+        15 => [4,3,3,3,2,1,1,1,0],
+        16 => [4,3,3,3,2,1,1,1,0],
+        17 => [4,3,3,3,2,1,1,1,1],
+        18 => [4,3,3,3,3,1,1,1,1],
+        19 => [4,3,3,3,3,2,1,1,1],
+        20 => [4,3,3,3,3,2,2,1,1],
     ];
 
     protected $fillable = [
@@ -83,5 +107,65 @@ class Character extends Model
     public function spellAttackBonus(): int
     {
         return $this->proficiencyBonus() + $this->castingModifier() + $this->spell_attack_bonus_extra;
+    }
+    public function spellSlots(): HasMany
+    {
+        return $this->hasMany(CharacterSpellSlot::class);
+    }
+
+    public function concentrationSpell(): BelongsTo
+    {
+        return $this->belongsTo(Spell::class, 'concentration_spell_id');
+    }
+
+    public function slotCapacities(): array
+    {
+        $level = max(1, min(20, (int) $this->level));
+
+        if ($this->caster_type === 'pact') {
+            $circle = min(5, intdiv($level + 1, 2));
+            $count = match (true) {
+                $level >= 17 => 4,
+                $level >= 11 => 3,
+                $level >= 2 => 2,
+                default => 1,
+            };
+
+            return [$circle => $count];
+        }
+
+        $effective = match ($this->caster_type) {
+            'full' => $level,
+            'half' => intdiv($level, 2),
+            'half_up' => intdiv($level + 1, 2),
+            'third' => intdiv($level, 3),
+            default => 0,
+        };
+
+        return array_combine(range(1, 9), self::SLOT_TABLE[$effective] ?? array_fill(0, 9, 0));
+    }
+
+    public function syncSpellSlots(): void
+    {
+        if ($this->caster_type === 'custom') {
+            $this->spellSlots()->where('type', 'pact')->delete();
+            return;
+        }
+
+        $type = $this->caster_type === 'pact' ? 'pact' : 'spell';
+        $capacities = array_filter($this->slotCapacities());
+        $this->spellSlots()->where('type', '!=', $type)->delete();
+        $this->spellSlots()->whereNotIn('level', array_keys($capacities))->delete();
+
+        foreach ($capacities as $level => $maximum) {
+            $slot = $this->spellSlots()->firstOrNew(['type' => $type, 'level' => $level]);
+            $current = $slot->exists
+                ? min($maximum, $slot->current + max(0, $maximum - $slot->maximum))
+                : $maximum;
+            $slot->fill(['maximum' => $maximum, 'current' => $current]);
+            if ($slot->isDirty()) {
+                $slot->save();
+            }
+        }
     }
 }

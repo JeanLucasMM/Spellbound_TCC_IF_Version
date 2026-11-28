@@ -9,6 +9,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Illuminate\View\View;
 
@@ -30,7 +31,11 @@ class CharacterController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $this->validateCharacter($request);
-        $character = Character::create($data + ['user_id' => $request->user()->id]);
+        $character = DB::transaction(function () use ($data, $request) {
+            $character = Character::create($data + ['user_id' => $request->user()->id]);
+            $character->syncSpellSlots();
+            return $character;
+        });
 
         return to_route('characters.show', $character)->with('status', 'Personagem criado.');
     }
@@ -38,6 +43,14 @@ class CharacterController extends Controller
     public function show(Request $request, Character $character): View
     {
         abort_unless($character->isOwnedBy($request->user()), 403);
+
+        $character = DB::transaction(function () use ($character) {
+            $character = Character::whereKey($character->id)->lockForUpdate()->firstOrFail();
+            $character->syncSpellSlots();
+            return $character;
+        });
+        $slots = $character->spellSlots()->orderBy('level')->get();
+        $character->load('concentrationSpell');
 
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:150'],
@@ -55,7 +68,7 @@ class CharacterController extends Controller
             ->when(isset($filters['search']) && trim($filters['search']) !== '', fn ($query) => $query->where('name', 'like', '%'.$filters['search'].'%'))
             ->with('collection')->orderBy('level')->orderBy('name')->paginate(12)->withQueryString();
 
-        return view('characters.show', compact('character', 'spells', 'reading', 'collections', 'available'));
+        return view('characters.show', compact('character', 'spells', 'reading', 'collections', 'available', 'slots'));
     }
 
     public function edit(Request $request, Character $character): View
@@ -69,7 +82,13 @@ class CharacterController extends Controller
     {
         abort_unless($character->isOwnedBy($request->user()), 403);
         $previousImage = $character->image_path;
-        $character->update($this->validateCharacter($request));
+        $data = $this->validateCharacter($request);
+        $character = DB::transaction(function () use ($character, $data) {
+            $character = Character::whereKey($character->id)->lockForUpdate()->firstOrFail();
+            $character->update($data);
+            $character->syncSpellSlots();
+            return $character;
+        });
 
         if ($previousImage && $previousImage !== $character->image_path) {
             Storage::disk('local')->delete($previousImage);
