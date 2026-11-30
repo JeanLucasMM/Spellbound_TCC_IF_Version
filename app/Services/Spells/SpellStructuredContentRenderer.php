@@ -4,7 +4,7 @@ namespace App\Services\Spells;
 
 class SpellStructuredContentRenderer
 {
-    public function __construct(private FiveEToolsTextFormatter $formatter)
+    public function __construct(private FiveEToolsTextFormatter $formatter, private SpellRulesTextRenderer $rules)
     {
     }
 
@@ -16,8 +16,7 @@ class SpellStructuredContentRenderer
 
     private function inline(string $text): string
     {
-        $text = htmlspecialchars($this->formatter->cleanInlineTags($text), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        return preg_replace('/(?<![\pL\pN])(\d+d\d+(?:\s*[+\-]\s*\d+)?)(?![\pL\pN])/iu', '<strong class="spell-roll-value">$1</strong>', $text) ?? $text;
+        return $this->rules->render($this->formatter->cleanInlineTags($text));
     }
 
     private function blocks(mixed $value, int $depth, bool $higher): string

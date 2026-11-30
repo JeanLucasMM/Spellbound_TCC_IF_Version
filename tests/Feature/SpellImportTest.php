@@ -50,6 +50,18 @@ class SpellImportTest extends TestCase
         $this->assertStringContainsString('&lt;script&gt;', $html);
     }
 
+    public function test_rules_and_damage_are_highlighted_without_executing_html(): void
+    {
+        $html = app(SpellStructuredContentRenderer::class)->render(null, 'The target is {@condition blinded} and takes {@damage 2d6} fire damage. <script>alert(1)</script>');
+        $this->assertStringContainsString('spell-rule-term', $html);
+        $this->assertStringContainsString('Regras 2024', $html);
+        $this->assertStringContainsString('spell-roll-value">2d6', $html);
+        $this->assertStringContainsString(' fire damage.', $html);
+        $this->assertStringNotContainsString('spell-damage-type', $html);
+        $this->assertStringNotContainsString('<script>', $html);
+        $this->assertStringContainsString('&lt;script&gt;', $html);
+    }
+
     private function record(string $source): array
     {
         return [

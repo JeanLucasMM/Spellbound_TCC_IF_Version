@@ -17,11 +17,11 @@ class SpellController extends Controller
     {
         $collections = SpellCollection::query()
             ->where(fn ($query) => $query->where('type', 'official')->orWhere('user_id', $request->user()->id))
-            ->withCount('spells')->orderBy('type')->orderBy('name')->get();
+            ->withCount('spells')->get()->sortBy('name')->values();
 
         $selected = $request->filled('collection')
             ? $collections->firstWhere('id', $request->integer('collection'))
-            : $collections->first();
+            : ($collections->firstWhere('source_code', 'XPHB') ?? $collections->first());
 
         abort_if($request->filled('collection') && ! $selected, 404);
 
@@ -37,7 +37,7 @@ class SpellController extends Controller
             ->when($search !== '', fn ($query) => $query->where('name', 'like', '%'.$search.'%'))
             ->when($level !== null, fn ($query) => $query->where('level', $level))
             ->when($school !== null, fn ($query) => $query->where('school', $school))
-            ->orderBy('level')->orderBy('name')->paginate(20)->withQueryString();
+            ->with('collection')->orderBy('level')->orderBy('name')->orderBy('id')->paginate(20)->withQueryString();
 
         $reading = $spells?->getCollection()->firstWhere('id', $request->integer('spell')) ?? $spells?->getCollection()->first();
 

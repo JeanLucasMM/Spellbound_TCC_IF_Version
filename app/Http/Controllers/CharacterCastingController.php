@@ -5,13 +5,14 @@ namespace App\Http\Controllers;
 use App\Models\Character;
 use App\Models\Spell;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class CharacterCastingController extends Controller
 {
-    public function updateSlot(Request $request, Character $character): RedirectResponse
+    public function updateSlot(Request $request, Character $character): RedirectResponse|JsonResponse
     {
         abort_unless($character->isOwnedBy($request->user()), 403);
         $data = $request->validate([
@@ -29,10 +30,11 @@ class CharacterCastingController extends Controller
             $slot->update(['current' => $data['current']]);
         });
 
+        if ($request->expectsJson()) return response()->json(['message' => 'Espaços atualizados.']);
         return to_route('characters.show', $character);
     }
 
-    public function configure(Request $request, Character $character): RedirectResponse
+    public function configure(Request $request, Character $character): RedirectResponse|JsonResponse
     {
         abort_unless($character->isOwnedBy($request->user()), 403);
         $data = $request->validate([
@@ -58,10 +60,11 @@ class CharacterCastingController extends Controller
             }
         });
 
+        if ($request->expectsJson()) return response()->json(['message' => 'Espaços configurados.']);
         return to_route('characters.show', $character)->with('status', 'Espaços configurados.');
     }
 
-    public function rest(Request $request, Character $character): RedirectResponse
+    public function rest(Request $request, Character $character): RedirectResponse|JsonResponse
     {
         abort_unless($character->isOwnedBy($request->user()), 403);
         $data = $request->validate(['type' => ['required', 'in:short,long']]);
@@ -74,10 +77,11 @@ class CharacterCastingController extends Controller
                 ->update(['current' => DB::raw('maximum')]);
         });
 
+        if ($request->expectsJson()) return response()->json(['message' => $data['type'] === 'short' ? 'Descanso curto concluído.' : 'Descanso longo concluído.']);
         return to_route('characters.show', $character)->with('status', $data['type'] === 'short' ? 'Descanso curto concluído.' : 'Descanso longo concluído.');
     }
 
-    public function cast(Request $request, Character $character, Spell $spell): RedirectResponse
+    public function cast(Request $request, Character $character, Spell $spell): RedirectResponse|JsonResponse
     {
         abort_unless($character->isOwnedBy($request->user()), 403);
         $data = $request->validate([
@@ -118,10 +122,11 @@ class CharacterCastingController extends Controller
             return $level;
         });
 
+        if ($request->expectsJson()) return response()->json(['message' => $spell->name.' conjurado'.($level > 0 ? ' no '.$level.'º círculo.' : '.')]);
         return to_route('characters.show', $character)->with('status', $spell->name.' conjurado'.($level > 0 ? ' no '.$level.'º círculo.' : '.'));
     }
 
-    public function stopConcentration(Request $request, Character $character): RedirectResponse
+    public function stopConcentration(Request $request, Character $character): RedirectResponse|JsonResponse
     {
         abort_unless($character->isOwnedBy($request->user()), 403);
         DB::transaction(function () use ($character) {
@@ -129,6 +134,7 @@ class CharacterCastingController extends Controller
             $character->concentration_spell_id = null;
             $character->save();
         });
+        if ($request->expectsJson()) return response()->json(['message' => 'Concentração encerrada.']);
         return to_route('characters.show', $character)->with('status', 'Concentração encerrada.');
     }
 }

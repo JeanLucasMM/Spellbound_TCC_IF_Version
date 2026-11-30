@@ -76,7 +76,7 @@ class Character extends Model
 
     public function spells(): BelongsToMany
     {
-        return $this->belongsToMany(Spell::class, 'character_spells')->withPivot('prepared')->withTimestamps();
+        return $this->belongsToMany(Spell::class, 'character_spells')->withPivot('prepared', 'personal_notes', 'image_path')->withTimestamps();
     }
 
     public function isOwnedBy(User $user): bool

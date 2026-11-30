@@ -124,6 +124,69 @@ class CharacterTest extends TestCase
         $this->patch(route('characters.update', $character), array_replace($data, ['caster_type' => 'invalid']))->assertSessionHasErrors('caster_type');
     }
 
+    public function test_catalog_prefers_2024_and_preserves_selected_sources(): void
+    {
+        $user = User::factory()->create();
+        $character = $this->character($user);
+        $homebrew = $this->spell($user);
+        $data = $homebrew->only(['name', 'level', 'school', 'casting_time', 'range', 'duration', 'description']);
+        $old = SpellCollection::create(['name' => 'PHB', 'type' => 'official', 'source_code' => 'PHB']);
+        $new = SpellCollection::create(['name' => 'XPHB', 'type' => 'official', 'source_code' => 'XPHB']);
+        $legacy = $old->spells()->create($data);
+        $modern = $new->spells()->create($data);
+        $private = $this->spell(User::factory()->create());
+        $url = route('characters.show', $character);
+        $this->withoutVite()->actingAs($user);
+
+        $this->get($url)->assertOk()->assertViewHas('available', fn ($rows) => $rows->getCollection()->pluck('id')->sort()->values()->all() === collect([$homebrew->id, $modern->id])->sort()->values()->all());
+        $this->get($url.'?'.http_build_query(['catalog' => 1, 'sources_set' => 1, 'sources' => [$old->id, $private->spell_collection_id]]))
+            ->assertOk()->assertViewHas('available', fn ($rows) => $rows->getCollection()->pluck('id')->all() === [$legacy->id]);
+        $this->get($url)->assertOk()->assertViewHas('activeSources', [$old->id]);
+        $this->get($url.'?'.http_build_query(['catalog' => 1, 'sources_set' => 1, 'sources' => [$old->id, $new->id], 'all_versions' => 1]))
+            ->assertOk()->assertViewHas('available', fn ($rows) => $rows->total() === 2);
+        $this->get($url.'?catalog=1&sources_set=1')->assertOk()->assertViewHas('available', fn ($rows) => $rows->total() === 0);
+        $this->assertDatabaseCount('spells', 4);
+    }
+
+    public function test_spell_personalization_is_private_and_independent(): void
+    {
+        Storage::fake('local');
+        $owner = User::factory()->create();
+        $other = User::factory()->create();
+        $character = $this->character($owner);
+        $second = $this->character($owner);
+        $spell = $this->spell($owner);
+        $character->spells()->attach($spell->id);
+        $second->spells()->attach($spell->id);
+        $this->actingAs($owner)->patchJson(route('characters.spells.notes', [$character, $spell]), ['personal_notes' => '<b>Nota</b>'])->assertOk();
+        $this->assertSame('<b>Nota</b>', $character->spells()->first()->pivot->personal_notes);
+        $this->assertNull($second->spells()->first()->pivot->personal_notes);
+        $image = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jP1sAAAAASUVORK5CYII=');
+        $this->post(route('characters.spells.image.store', [$character, $spell]), ['image' => UploadedFile::fake()->createWithContent('spell.png', $image)], ['Accept' => 'application/json'])->assertOk();
+        $path = $character->spells()->first()->pivot->image_path;
+        Storage::disk('local')->assertExists($path);
+        $this->get(route('characters.spells.image', [$character, $spell]))->assertOk();
+        $this->actingAs($other)->get(route('characters.spells.image', [$character, $spell]))->assertForbidden();
+        $this->patchJson(route('characters.spells.notes', [$character, $spell]), ['personal_notes' => 'Alterada'])->assertForbidden();
+        $this->actingAs($owner)->deleteJson(route('characters.spells.image.destroy', [$character, $spell]))->assertOk();
+        Storage::disk('local')->assertMissing($path);
+        $this->assertNull($character->spells()->first()->pivot->image_path);
+    }
+
+    public function test_grimoire_fragment_and_json_actions(): void
+    {
+        $user = User::factory()->create();
+        $character = $this->character($user);
+        $spell = $this->spell($user);
+        $this->withoutVite()->actingAs($user);
+        $this->postJson(route('characters.spells.store', $character), ['spell_id' => $spell->id])->assertOk();
+        $this->patchJson(route('characters.spells.update', [$character, $spell]), ['prepared' => 1])->assertOk();
+        $this->get(route('characters.show', ['character' => $character, 'spell' => $spell->id]), ['X-Grimoire-Fragment' => '1'])
+            ->assertOk()->assertSee('id="spell-detail"', false)->assertSee('id="spell-cast"', false)->assertDontSee('<!DOCTYPE html>', false);
+        $this->postJson(route('characters.rest', $character), ['type' => 'long'])->assertOk();
+        $this->deleteJson(route('characters.spells.destroy', [$character, $spell]))->assertOk();
+    }
+
     private function character(User $user): Character
     {
         return Character::create(['user_id' => $user->id, 'name' => 'Personagem', 'class_name' => 'Mago', 'level' => 3]);

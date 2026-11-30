@@ -12,14 +12,14 @@
     <div class="sb-library">
         <aside class="sb-panel sb-collections">
             <h2>Coleções</h2>
-            @foreach(['official' => 'Oficiais', 'homebrew' => 'Homebrews'] as $type => $label)
+            @foreach(['official' => 'Oficiais', 'partner' => 'Outros universos', 'homebrew' => 'Homebrews'] as $type => $label)
                 <h3>{{ $label }}</h3>
-                @forelse($collections->where('type', $type) as $collection)
+                @forelse($collections->filter(fn ($collection) => $collection->catalogGroup() === $type) as $collection)
                     <a @class(['sb-collection-link', 'is-selected' => $selected?->id === $collection->id]) href="{{ route('spells.index', ['collection' => $collection->id]) }}">
                         <span>{{ $collection->name }}</span><small>{{ $collection->spells_count }}</small>
                     </a>
                 @empty
-                    <p class="sb-muted sb-small">{{ $type === 'official' ? 'Nenhuma fonte importada.' : 'Nenhuma coleção criada.' }}</p>
+                    <p class="sb-muted sb-small">{{ $type === 'homebrew' ? 'Nenhuma coleção criada.' : 'Nenhuma fonte importada.' }}</p>
                 @endforelse
             @endforeach
             <details class="sb-collection-add" @if($collections->isEmpty()) open @endif>
@@ -34,7 +34,7 @@
         <section class="sb-panel sb-spells sb-catalog-panel">
             @if($selected)
                 <div class="sb-list-heading">
-                    <div><span class="sb-small sb-muted">{{ $selected->type === 'homebrew' ? 'Homebrews' : 'Oficiais' }}</span><h2>{{ $selected->name }}</h2></div>
+                    <div><span class="sb-small sb-muted">{{ ['homebrew' => 'Homebrews', 'official' => 'Oficiais', 'partner' => 'Outros universos'][$selected->catalogGroup()] }}</span><h2>{{ $selected->name }}</h2></div>
                     @if($selected->isOwnedBy(auth()->user()))
                         <details class="sb-collection-options">
                             <summary class="sb-action sb-outline">Configurar</summary>

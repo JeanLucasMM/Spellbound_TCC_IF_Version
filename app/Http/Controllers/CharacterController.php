@@ -55,20 +55,46 @@ class CharacterController extends Controller
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:150'],
             'collection' => ['nullable', 'integer'],
+            'sources_set' => ['nullable', 'boolean'],
+            'sources' => ['nullable', 'array', 'max:200'],
+            'sources.*' => ['integer'],
+            'all_versions' => ['nullable', 'boolean'],
         ]);
         $collections = SpellCollection::where(fn ($query) => $query->where('type', 'official')->orWhere('user_id', $request->user()->id))
-            ->orderBy('type')->orderBy('name')->get();
+            ->withCount('spells')->get()->sortBy('name')->values();
+        $visibleIds = $collections->pluck('id')->all();
         abort_if(isset($filters['collection']) && ! $collections->contains('id', $filters['collection']), 404);
+
+        $key = 'catalog_preferences.'.$request->user()->id;
+        $preferences = $request->session()->get($key, ['sources' => null, 'all_versions' => false]);
+        if ($request->boolean('sources_set')) {
+            $preferences = ['sources' => array_values(array_intersect($visibleIds, $filters['sources'] ?? [])), 'all_versions' => $request->boolean('all_versions')];
+            $request->session()->put($key, $preferences);
+        }
+        $activeSources = array_values(array_intersect($visibleIds, $preferences['sources'] ?? $visibleIds));
+        $allVersions = $preferences['all_versions'];
+        $preferred = $collections->firstWhere('source_code', 'XPHB');
 
         $spells = $character->spells()->with('collection')->orderBy('level')->orderBy('name')->get();
         $reading = $spells->firstWhere('id', $request->integer('spell')) ?? $spells->first();
-        $available = Spell::whereIn('spell_collection_id', $collections->pluck('id'))
+        $available = Spell::whereIn('spell_collection_id', $activeSources)
             ->whereNotIn('id', $spells->pluck('id'))
             ->when(isset($filters['collection']), fn ($query) => $query->where('spell_collection_id', $filters['collection']))
-            ->when(isset($filters['search']) && trim($filters['search']) !== '', fn ($query) => $query->where('name', 'like', '%'.$filters['search'].'%'))
-            ->with('collection')->orderBy('level')->orderBy('name')->paginate(12)->withQueryString();
+            ->when(isset($filters['search']) && trim($filters['search']) !== '', fn ($query) => $query->where('name', 'like', '%'.$filters['search'].'%'));
 
-        return view('characters.show', compact('character', 'spells', 'reading', 'collections', 'available', 'slots'));
+        if (!$allVersions && !isset($filters['collection']) && $preferred && in_array($preferred->id, $activeSources, true)) {
+            $otherBooks = $collections->filter(fn ($collection) => $collection->catalogGroup() === 'official' && $collection->id !== $preferred->id)->pluck('id');
+            $available->where(function ($query) use ($preferred, $otherBooks) {
+                $query->whereNotIn('spell_collection_id', $otherBooks)->orWhereNotExists(function ($query) use ($preferred) {
+                    $query->selectRaw('1')->from('spells as preferred')
+                        ->where('preferred.spell_collection_id', $preferred->id)
+                        ->whereColumn('preferred.name', 'spells.name');
+                });
+            });
+        }
+        $available = $available->with('collection')->orderBy('level')->orderBy('name')->orderBy('id')->paginate(12)->withQueryString();
+
+        return view($request->header('X-Grimoire-Fragment') === '1' ? 'characters.partials.grimoire' : 'characters.show', compact('character', 'spells', 'reading', 'collections', 'available', 'slots', 'activeSources', 'allVersions'));
     }
 
     public function edit(Request $request, Character $character): View
@@ -101,7 +127,9 @@ class CharacterController extends Controller
     {
         abort_unless($character->isOwnedBy($request->user()), 403);
         $image = $character->image_path;
+        $spellImages = $character->spells()->get()->pluck('pivot.image_path')->filter()->all();
         $character->delete();
+        Storage::disk('local')->delete($spellImages);
 
         if ($image) {
             Storage::disk('local')->delete($image);

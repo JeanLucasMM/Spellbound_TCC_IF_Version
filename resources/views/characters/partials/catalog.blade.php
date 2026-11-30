@@ -9,12 +9,33 @@
             <form class="sb-dialog-filters" method="GET" action="{{ route('characters.show', $character) }}">
                 <input type="hidden" name="catalog" value="1">
                 <input type="search" name="search" value="{{ request('search') }}" placeholder="Buscar por nome..." aria-label="Buscar no catálogo">
-                <select name="collection" aria-label="Coleção"><option value="">Todas as coleções</option>@foreach($collections as $collection)<option value="{{ $collection->id }}" @selected((string) request('collection') === (string) $collection->id)>{{ $collection->name }}</option>@endforeach</select>
+                <input type="hidden" name="sources_set" value="1">
+                <details class="sb-source-picker">
+                    <summary class="sb-action sb-outline">Fontes · {{ count($activeSources) }}/{{ $collections->count() }}</summary>
+                    <div class="sb-source-menu">
+                        <div class="sb-source-actions">
+                            <button type="button" class="sb-action sb-outline" data-sources="all">Todas</button>
+                            <button type="button" class="sb-action sb-outline" data-sources="none">Nenhuma</button>
+                        </div>
+                        @foreach(['official' => 'Oficiais', 'partner' => 'Outros universos', 'homebrew' => 'Homebrews'] as $type => $label)
+                            @php($books = $collections->filter(fn ($collection) => $collection->catalogGroup() === $type))
+                            @if($books->isNotEmpty())
+                                <h3>{{ $label }}</h3>
+                                @foreach($books as $collection)
+                                    <label class="sb-source-option"><input type="checkbox" name="sources[]" value="{{ $collection->id }}" @checked(in_array($collection->id, $activeSources, true))><span>{{ $collection->name }}</span><small>{{ $collection->spells_count }}</small></label>
+                                @endforeach
+                            @endif
+                        @endforeach
+                        <label class="sb-source-option sb-source-versions"><input type="checkbox" name="all_versions" value="1" @checked($allVersions)><span>Mostrar também versões anteriores</span></label>
+                        <button class="sb-action" type="submit">Aplicar fontes</button>
+                    </div>
+                </details>
                 <button class="sb-action sb-outline" type="submit">Filtrar</button>
             </form>
             <button class="sb-dialog-close" type="button" data-dialog-close aria-label="Fechar catálogo">×</button>
         </header>
         @if(session('status') && request()->boolean('catalog'))<p class="sb-dialog-status" role="status">{{ session('status') }}</p>@endif
+        <p class="sb-dialog-feedback" role="status" hidden></p>
         <div class="sb-dialog-catalog-body">
             <div class="sb-dialog-list">
                 <div class="sb-dialog-list-head"><span>{{ $available->total() }} feitiço(s) disponível(is)</span><a href="{{ route('spells.index') }}">Biblioteca</a></div>
@@ -27,6 +48,7 @@
                             @csrf
                             <input type="hidden" name="spell_id" value="{{ $spell->id }}">
                             <input type="hidden" name="catalog" value="1">
+                            <input type="hidden" name="catalog_search" value="{{ request('search') }}">
                             <button class="sb-action sb-outline sb-dialog-add" type="submit" aria-label="Adicionar {{ $spell->name }}" title="Adicionar ao grimório">+</button>
                         </form>
                     </div>
@@ -48,6 +70,7 @@
                         @csrf
                         <input type="hidden" name="spell_id" value="{{ $catalogReading->id }}">
                         <input type="hidden" name="catalog" value="1">
+                        <input type="hidden" name="catalog_search" value="{{ request('search') }}">
                         <button class="sb-action" type="submit">+ Adicionar ao grimório</button>
                     </form>
                 </section>

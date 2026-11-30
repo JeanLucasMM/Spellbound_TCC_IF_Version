@@ -9,13 +9,6 @@ use RuntimeException;
 
 class FiveEToolsSpellImporter
 {
-    private const BOOKS = [
-        'XPHB' => 'Livro do Jogador (2024)', 'PHB' => 'Livro do Jogador (2014)',
-        'XGE' => 'Guia de Xanathar para Todas as Coisas', 'TCE' => 'Caldeirão de Tasha para Todas as Coisas',
-        'SCAG' => 'Guia do Aventureiro da Costa da Espada', 'FTD' => 'Tesouro dos Dragões de Fizban',
-        'XDMG' => 'Guia do Mestre (2024)', 'DMG' => 'Guia do Mestre (2014)',
-    ];
-
     public function __construct(private FiveEToolsClient $client, private FiveEToolsSpellNormalizer $normalizer)
     {
     }
@@ -36,7 +29,7 @@ class FiveEToolsSpellImporter
                 }
                 $data = $this->normalizer->normalize($record);
                 $collection ??= SpellCollection::firstOrCreate(['source_code' => strtoupper($source)], [
-                    'name' => self::BOOKS[strtoupper($source)] ?? strtoupper($source),
+                    'name' => SpellCollection::BOOK_NAMES[strtoupper($source)] ?? strtoupper($source),
                     'type' => 'official', 'user_id' => null,
                 ]);
                 $spell = Spell::updateOrCreate(['external_key' => $data['external_key']], $data + ['spell_collection_id' => $collection->id]);

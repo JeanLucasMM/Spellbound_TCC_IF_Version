@@ -30,6 +30,10 @@ Route::middleware('auth')->group(function () {
     Route::delete('/characters/{character}/concentration', [CharacterCastingController::class, 'stopConcentration'])->name('characters.concentration.destroy');
     Route::post('/characters/{character}/spells', [CharacterSpellController::class, 'store'])->name('characters.spells.store');
     Route::patch('/characters/{character}/spells/{spell}', [CharacterSpellController::class, 'update'])->name('characters.spells.update');
+    Route::patch('/characters/{character}/spells/{spell}/notes', [CharacterSpellController::class, 'notes'])->name('characters.spells.notes');
+    Route::get('/characters/{character}/spells/{spell}/image', [CharacterSpellController::class, 'image'])->name('characters.spells.image');
+    Route::post('/characters/{character}/spells/{spell}/image', [CharacterSpellController::class, 'uploadImage'])->name('characters.spells.image.store');
+    Route::delete('/characters/{character}/spells/{spell}/image', [CharacterSpellController::class, 'removeImage'])->name('characters.spells.image.destroy');
     Route::delete('/characters/{character}/spells/{spell}', [CharacterSpellController::class, 'destroy'])->name('characters.spells.destroy');
 });
 
