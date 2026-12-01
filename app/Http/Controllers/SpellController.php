@@ -29,15 +29,17 @@ class SpellController extends Controller
             'search' => ['nullable', 'string', 'max:150'],
             'level' => ['nullable', 'integer', 'between:0,9'],
             'school' => ['nullable', Rule::in(self::SCHOOLS)],
+            'spell_list' => ['nullable', Rule::in(['all', ...array_keys(Spell::LISTS)])],
         ]);
         $search = trim($filters['search'] ?? '');
         $level = $filters['level'] ?? null;
         $school = $filters['school'] ?? null;
         $spells = $selected?->spells()
+            ->forList($filters['spell_list'] ?? 'all')
             ->when($search !== '', fn ($query) => $query->where('name', 'like', '%'.$search.'%'))
             ->when($level !== null, fn ($query) => $query->where('level', $level))
             ->when($school !== null, fn ($query) => $query->where('school', $school))
-            ->with('collection')->orderBy('level')->orderBy('name')->orderBy('id')->paginate(20)->withQueryString();
+            ->with('collection')->orderBy('level')->orderBy('name')->orderBy('id')->paginate(20)->withQueryString()->appends(['collection' => $selected->id]);
 
         $reading = $spells?->getCollection()->firstWhere('id', $request->integer('spell')) ?? $spells?->getCollection()->first();
 
@@ -46,10 +48,10 @@ class SpellController extends Controller
 
     public function create(Request $request): View
     {
-        $collections = $this->ownedCollections($request)->get();
-        abort_if($collections->isEmpty(), 403);
+        abort_unless($request->filled('collection'), 403);
+        $collection = $this->ownedCollections($request)->findOrFail($request->integer('collection'));
 
-        return view('spells.form', ['spell' => new Spell(['spell_collection_id' => $request->integer('collection'), 'level' => 0]), 'collections' => $collections, 'schools' => self::SCHOOLS]);
+        return view('spells.form', ['spell' => new Spell(['spell_collection_id' => $collection->id, 'level' => 0]), 'collections' => collect([$collection]), 'schools' => self::SCHOOLS]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -93,12 +95,17 @@ class SpellController extends Controller
         $data = $request->validate([
             'spell_collection_id' => ['required', 'integer', Rule::exists('spell_collections', 'id')->where('user_id', $request->user()->id)->where('type', 'homebrew')],
             'name' => ['required', 'string', 'max:150'],
+            'class_lists' => ['nullable', 'array'],
+            'class_lists.*' => [Rule::in(array_keys(Spell::LISTS)), 'distinct'],
             'level' => ['required', 'integer', 'between:0,9'],
             'school' => ['required', Rule::in(self::SCHOOLS)],
             'casting_time' => ['required', 'string', 'max:100'],
             'range' => ['required', 'string', 'max:100'],
             'duration' => ['required', 'string', 'max:100'],
             'components' => ['nullable', 'string', 'max:30'],
+            'components_set' => ['sometimes', 'boolean'],
+            'component_codes' => ['nullable', 'array', 'max:3'],
+            'component_codes.*' => [Rule::in(['V', 'S', 'M']), 'distinct'],
             'materials' => ['nullable', 'string', 'max:2000'],
             'description' => ['required', 'string', 'max:20000'],
             'higher_levels' => ['nullable', 'string', 'max:10000'],
@@ -106,6 +113,14 @@ class SpellController extends Controller
             'ritual' => ['sometimes', 'boolean'],
         ]);
 
+        if ($request->boolean('components_set')) {
+            $codes = array_intersect(['V', 'S', 'M'], $data['component_codes'] ?? []);
+            $data['components'] = implode(', ', $codes) ?: null;
+            if (!in_array('M', $codes, true)) $data['materials'] = null;
+        }
+        unset($data['components_set'], $data['component_codes']);
+
+        if ($request->has('class_lists_set')) $data['class_lists'] = empty($data['class_lists']) ? null : $data['class_lists'];
         $data['concentration'] = $request->boolean('concentration');
         $data['ritual'] = $request->boolean('ritual');
 

@@ -11,7 +11,7 @@ class SpellCollectionController extends Controller
 {
     public function store(Request $request): RedirectResponse
     {
-        $data = $request->validate([
+        $data = $request->validateWithBag('createCollection', [
             'name' => ['required', 'string', 'max:100', Rule::unique('spell_collections')->where('user_id', $request->user()->id)],
         ]);
 
@@ -28,7 +28,7 @@ class SpellCollectionController extends Controller
     {
         abort_unless($collection->isOwnedBy($request->user()), 403);
 
-        $data = $request->validate([
+        $data = $request->validateWithBag('renameCollection', [
             'name' => ['required', 'string', 'max:100', Rule::unique('spell_collections')->where('user_id', $request->user()->id)->ignore($collection->id)],
         ]);
 

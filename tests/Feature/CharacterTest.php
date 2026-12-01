@@ -132,8 +132,8 @@ class CharacterTest extends TestCase
         $data = $homebrew->only(['name', 'level', 'school', 'casting_time', 'range', 'duration', 'description']);
         $old = SpellCollection::create(['name' => 'PHB', 'type' => 'official', 'source_code' => 'PHB']);
         $new = SpellCollection::create(['name' => 'XPHB', 'type' => 'official', 'source_code' => 'XPHB']);
-        $legacy = $old->spells()->create($data);
-        $modern = $new->spells()->create($data);
+        $legacy = $old->spells()->create($data + ['class_lists' => ['wizard']]);
+        $modern = $new->spells()->create($data + ['class_lists' => ['wizard']]);
         $private = $this->spell(User::factory()->create());
         $url = route('characters.show', $character);
         $this->withoutVite()->actingAs($user);
@@ -185,6 +185,54 @@ class CharacterTest extends TestCase
             ->assertOk()->assertSee('id="spell-detail"', false)->assertSee('id="spell-cast"', false)->assertDontSee('<!DOCTYPE html>', false);
         $this->postJson(route('characters.rest', $character), ['type' => 'long'])->assertOk();
         $this->deleteJson(route('characters.spells.destroy', [$character, $spell]))->assertOk();
+    }
+
+    public function test_custom_character_uses_selected_spell_list(): void
+    {
+        $user = User::factory()->create();
+        $character = $this->character($user);
+        $character->update(['class_name' => 'Cavaleiro das Estrelas', 'spell_lists' => ['cleric']]);
+        $homebrew = $this->spell($user);
+        $book = SpellCollection::create(['name' => 'XPHB', 'type' => 'official', 'source_code' => 'XPHB']);
+        $data = $homebrew->only(['level', 'school', 'casting_time', 'range', 'duration', 'description']);
+        $cleric = $book->spells()->create($data + ['name' => 'Magia divina', 'class_lists' => ['cleric']]);
+        $wizard = $book->spells()->create($data + ['name' => 'Magia arcana', 'class_lists' => ['wizard']]);
+        $this->withoutVite()->actingAs($user);
+        $url = route('characters.show', $character);
+        $this->get($url)->assertOk()->assertViewHas('available', fn ($rows) => $rows->pluck('id')->sort()->values()->all() === collect([$homebrew->id, $cleric->id])->sort()->values()->all());
+        $this->postJson(route('characters.spells.store', $character), ['spell_id' => $wizard->id])->assertUnprocessable();
+        $this->postJson(route('characters.spells.store', $character), ['spell_id' => $cleric->id])->assertOk();
+        $character->update(['spell_lists' => ['wizard']]);
+        $this->get($url)->assertOk()->assertViewHas('available', fn ($rows) => $rows->pluck('id')->sort()->values()->all() === collect([$homebrew->id, $wizard->id])->sort()->values()->all());
+        $this->assertTrue($character->spells()->whereKey($cleric->id)->exists());
+    }
+
+    public function test_multiple_spell_lists_are_combined_and_validated(): void
+    {
+        $user = User::factory()->create();
+        $character = $this->character($user);
+        $homebrew = $this->spell($user);
+        $book = SpellCollection::create(['name' => 'XPHB', 'type' => 'official', 'source_code' => 'XPHB']);
+        $data = $homebrew->only(['level', 'school', 'casting_time', 'range', 'duration', 'description']);
+        $cleric = $book->spells()->create($data + ['name' => 'Divina', 'class_lists' => ['cleric']]);
+        $wizard = $book->spells()->create($data + ['name' => 'Arcana', 'class_lists' => ['wizard']]);
+        $both = $book->spells()->create($data + ['name' => 'Comum', 'class_lists' => ['cleric', 'wizard']]);
+        $other = $book->spells()->create($data + ['name' => 'Natural', 'class_lists' => ['druid']]);
+        $this->withoutVite()->actingAs($user);
+        $form = ['name' => 'Personagem', 'class_name' => 'Cavaleiro das Estrelas', 'level' => 3, 'caster_type' => 'full', 'casting_ability' => 'intelligence', 'casting_score' => 10, 'spell_save_dc_bonus' => 0, 'spell_attack_bonus_extra' => 0, 'spell_list_mode' => 'selected'];
+        $this->patch(route('characters.update', $character), $form + ['spell_lists' => ['cleric', 'wizard']])->assertRedirect(route('characters.show', $character));
+        $this->assertSame(['cleric', 'wizard'], $character->fresh()->spell_lists);
+        $url = route('characters.show', $character);
+        $expected = collect([$homebrew->id, $cleric->id, $wizard->id, $both->id])->sort()->values()->all();
+        $this->get($url)->assertOk()->assertViewHas('available', fn ($rows) => $rows->pluck('id')->sort()->values()->all() === $expected);
+        $this->postJson(route('characters.spells.store', $character), ['spell_id' => $other->id])->assertUnprocessable();
+        $this->postJson(route('characters.spells.store', $character), ['spell_id' => $both->id])->assertOk();
+        $this->patch(route('characters.update', $character), $form + ['spell_lists' => ['invalid']])->assertSessionHasErrors('spell_lists.0');
+        $this->assertSame(['cleric', 'wizard'], $character->fresh()->spell_lists);
+        $this->patch(route('characters.update', $character), $form)->assertRedirect();
+        $this->assertSame([], $character->fresh()->spell_lists);
+        $this->get($url)->assertOk()->assertViewHas('available', fn ($rows) => $rows->pluck('id')->all() === [$homebrew->id]);
+        $this->assertTrue($character->spells()->whereKey($both->id)->exists());
     }
 
     private function character(User $user): Character

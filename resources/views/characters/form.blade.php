@@ -61,6 +61,7 @@
                 </div>
                 <div class="sb-field"><label for="level">Nível</label><input type="number" id="level" name="level" min="1" max="20" x-model.number="level" value="{{ old('level', $character->level) }}" required></div>
             </div>
+            @include('characters.partials.spell-list-select')
             </section>
             <section class="sb-casting-settings">
                 <h2>Conjuração</h2>

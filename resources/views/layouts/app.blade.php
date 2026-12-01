@@ -8,7 +8,7 @@
     <script src="{{ asset('js/spellbound-theme.js') }}"></script>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <link rel="stylesheet" href="{{ asset('css/spellbound-auth.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/spellbound-app.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/spellbound-app.css') }}?v=1014">
 </head>
 <body class="sb-app">
     <div class="sb-shell">

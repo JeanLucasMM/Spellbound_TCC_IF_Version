@@ -54,6 +54,8 @@ class CharacterController extends Controller
 
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:150'],
+            'level' => ['nullable', 'integer', 'between:0,9'],
+            'school' => ['nullable', 'string', 'max:50'],
             'collection' => ['nullable', 'integer'],
             'sources_set' => ['nullable', 'boolean'],
             'sources' => ['nullable', 'array', 'max:200'],
@@ -77,24 +79,26 @@ class CharacterController extends Controller
 
         $spells = $character->spells()->with('collection')->orderBy('level')->orderBy('name')->get();
         $reading = $spells->firstWhere('id', $request->integer('spell')) ?? $spells->first();
-        $available = Spell::whereIn('spell_collection_id', $activeSources)
+        $spellList = $character->effectiveSpellLists();
+        $available = Spell::whereIn('spell_collection_id', $activeSources)->forList($spellList)
             ->whereNotIn('id', $spells->pluck('id'))
+            ->when(isset($filters['level']), fn ($query) => $query->where('level', $filters['level']))
+            ->when(isset($filters['school']), fn ($query) => $query->where('school', $filters['school']))
             ->when(isset($filters['collection']), fn ($query) => $query->where('spell_collection_id', $filters['collection']))
             ->when(isset($filters['search']) && trim($filters['search']) !== '', fn ($query) => $query->where('name', 'like', '%'.$filters['search'].'%'));
 
         if (!$allVersions && !isset($filters['collection']) && $preferred && in_array($preferred->id, $activeSources, true)) {
             $otherBooks = $collections->filter(fn ($collection) => $collection->catalogGroup() === 'official' && $collection->id !== $preferred->id)->pluck('id');
-            $available->where(function ($query) use ($preferred, $otherBooks) {
-                $query->whereNotIn('spell_collection_id', $otherBooks)->orWhereNotExists(function ($query) use ($preferred) {
-                    $query->selectRaw('1')->from('spells as preferred')
-                        ->where('preferred.spell_collection_id', $preferred->id)
-                        ->whereColumn('preferred.name', 'spells.name');
-                });
+            $available->where(function ($query) use ($preferred, $otherBooks, $spellList) {
+                $query->whereNotIn('spell_collection_id', $otherBooks)->orWhereNotIn('name',
+                    Spell::where('spell_collection_id', $preferred->id)->forList($spellList)->select('name'));
             });
         }
         $available = $available->with('collection')->orderBy('level')->orderBy('name')->orderBy('id')->paginate(12)->withQueryString();
 
-        return view($request->header('X-Grimoire-Fragment') === '1' ? 'characters.partials.grimoire' : 'characters.show', compact('character', 'spells', 'reading', 'collections', 'available', 'slots', 'activeSources', 'allVersions'));
+        $loadouts = $character->loadouts()->orderBy('name')->get();
+        $schools = Spell::whereIn('spell_collection_id', $visibleIds)->distinct()->orderBy('school')->pluck('school');
+        return view($request->header('X-Grimoire-Fragment') === '1' ? 'characters.partials.grimoire' : 'characters.show', compact('character', 'spells', 'reading', 'collections', 'available', 'slots', 'activeSources', 'allVersions', 'loadouts', 'schools'));
     }
 
     public function edit(Request $request, Character $character): View
@@ -155,6 +159,9 @@ class CharacterController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:100'],
             'class_name' => ['required', 'string', 'max:60'],
+            'spell_list_mode' => ['sometimes', 'required', Rule::in(['auto', 'selected', 'all'])],
+            'spell_lists' => ['sometimes', 'array', 'max:'.count(Spell::LISTS)],
+            'spell_lists.*' => ['required', 'string', 'distinct', Rule::in(array_keys(Spell::LISTS))],
             'caster_type' => ['required', Rule::in(array_keys(Character::CASTING_TYPES))],
             'casting_ability' => ['required', Rule::in(array_keys(Character::ABILITIES))],
             'casting_score' => ['required', 'integer', 'between:1,30'],
@@ -165,7 +172,17 @@ class CharacterController extends Controller
             'remove_image' => ['sometimes', 'boolean'],
         ]);
 
-        unset($data['image'], $data['remove_image']);
+        if (isset($data['spell_list_mode'])) {
+            $data['spell_lists'] = match ($data['spell_list_mode']) {
+                'auto' => null,
+                'all' => ['all'],
+                'selected' => array_values($data['spell_lists'] ?? []),
+            };
+        } else {
+            unset($data['spell_lists']);
+        }
+
+        unset($data['image'], $data['remove_image'], $data['spell_list_mode']);
 
         if ($request->hasFile('image')) {
             $path = $request->file('image')->store('characters', 'local');

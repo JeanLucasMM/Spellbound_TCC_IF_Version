@@ -2,6 +2,7 @@
         <header class="sb-grimoire-header">
             <div class="sb-grimoire-top">
                 <div class="sb-grimoire-title">
+                    <a class="sb-grimoire-back" href="{{ route('dashboard') }}" title="Voltar aos personagens" aria-label="Voltar aos personagens"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m10 5-7 7 7 7M3 12h18"/></svg></a>
                     <span class="sb-grimoire-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6c-3-2.5-6-3-10-2v15c4-1 7-.5 10 2 3-2.5 6-3 10-2V4c-4-1-7-.5-10 2Zm0 0v15M5 8c1.5-.1 3 .3 4 1M5 12c1.5-.1 3 .3 4 1M15 9c1-.7 2.5-1.1 4-1M15 13c1-.7 2.5-1.1 4-1"/></svg></span>
                     <h1>Meu Grimório</h1>
                 </div>
@@ -11,8 +12,8 @@
                 </label>
                 <div class="sb-grimoire-actions">
                     <button type="button" class="sb-action sb-outline" id="prepared-filter" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5h16l-6 7v5l-4 2v-7L4 5Z"/></svg> Preparados</button>
+                    <button type="button" class="sb-action sb-outline" data-dialog-open="spell-loadouts">Loadouts</button>
                     <a class="sb-action sb-outline sb-hero-edit" href="{{ route('characters.edit', $character) }}" aria-label="Configurar personagem" title="Configurar personagem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/><circle cx="12" cy="12" r="7"/></svg></a>
-                    <a class="sb-action sb-outline sb-hero-edit" href="{{ route('dashboard') }}" title="Voltar aos personagens" aria-label="Voltar aos personagens"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m10 5-7 7 7 7M3 12h18"/></svg></a>
                     <button class="sb-action" type="button" data-dialog-open="spell-catalog">+ Feitiço</button>
                 </div>
             </div>
@@ -20,20 +21,17 @@
                 <div class="sb-grimoire-hero">
                     @include('characters.partials.portrait')
                     <div class="sb-hero-name">
-                        <strong>{{ $character->name }}</strong>
-                        <p>{{ $character->class_name }}</p>
-                        <small>{{ $character->castingType() }}</small>
+                        <div class="sb-hero-name-line"><strong>{{ $character->name }}</strong><span class="sb-hero-level">Nv. {{ $character->level }}</span></div>
+                        <p>{{ $character->class_name }} <span aria-hidden="true">·</span> {{ $character->castingType() }}</p>
+                        <small class="sb-hero-lists" title="{{ $character->spellListsLabel() }}">{{ $character->spellListsLabel() }}</small>
                     </div>
-                    <span class="sb-hero-level">Nv. {{ $character->level }}</span>
                 </div>
-                <div class="sb-grimoire-magic">
-                    <div><span>CD</span><strong>{{ $character->spellSaveDc() }}</strong><small>Dificuldade</small></div>
-                    <div><span>Ataque</span><strong>{{ sprintf('%+d', $character->spellAttackBonus()) }}</strong><small>Ataque mágico</small></div>
-                </div>
-                <div class="sb-hero-counts">
-                    <div><strong>{{ sprintf('%+d', $character->proficiencyBonus()) }}</strong><span>Proficiência</span></div>
-                    <div><strong>{{ $spells->count() }}</strong><span>Feitiços</span></div>
-                    <div><strong>{{ $spells->where('pivot.prepared', true)->count() }}</strong><span>Preparados</span></div>
+                <div class="sb-hero-statline">
+                    <div class="sb-hero-stat is-magic"><strong>{{ $character->spellSaveDc() }}</strong><span>CD</span></div>
+                    <div class="sb-hero-stat is-magic"><strong>{{ sprintf('%+d', $character->spellAttackBonus()) }}</strong><span>Ataque</span></div>
+                    <div class="sb-hero-stat"><strong>{{ sprintf('%+d', $character->proficiencyBonus()) }}</strong><span>Proficiência</span></div>
+                    <div class="sb-hero-stat"><strong>{{ $spells->count() }}</strong><span>Feitiços</span></div>
+                    <div class="sb-hero-stat"><strong>{{ $spells->where('pivot.prepared', true)->count() }}</strong><span>Preparados</span></div>
                 </div>
             </div>
             @include('characters.partials.slots')
@@ -68,6 +66,7 @@
         </div>
         @include('characters.partials.catalog')
         @include('characters.partials.custom-slots')
+        @include('characters.partials.loadout-modal')
         @if($reading && request()->integer('spell') === $reading->id && !request()->boolean('catalog'))
             @include('characters.partials.detail', ['spell' => $reading])
         @endif

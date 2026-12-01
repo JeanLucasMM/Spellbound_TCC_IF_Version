@@ -62,6 +62,24 @@ class SpellImportTest extends TestCase
         $this->assertStringContainsString('&lt;script&gt;', $html);
     }
 
+    public function test_class_index_updates_existing_spells_without_duplication(): void
+    {
+        $collection = SpellCollection::create(['name' => 'XPHB', 'type' => 'official', 'source_code' => 'XPHB']);
+        $spell = $collection->spells()->create(app(FiveEToolsSpellNormalizer::class)->normalize($this->record('XPHB')));
+        $url = 'https://example.test/classes.json';
+        config(['spells.fiveetools.class_index_url' => $url]);
+        Http::preventStrayRequests();
+        Http::fake([$url => Http::response(['xphb' => ['teste' => [
+            'class' => ['XPHB' => ['Wizard' => true, 'Sorcerer' => true], 'WoW' => ['Mage' => true]],
+            'classVariant' => ['TCE' => ['Artificer' => true]],
+            'subclass' => ['XPHB' => ['Fighter' => ['XPHB' => ['Eldritch Knight' => true]]]],
+        ]]])]);
+        $this->artisan('spells:sync-lists')->assertSuccessful();
+        $this->assertSame(['wizard', 'sorcerer', 'artificer', 'eldritch_knight'], $spell->fresh()->class_lists);
+        $this->artisan('spells:sync-lists')->assertSuccessful();
+        $this->assertDatabaseCount('spells', 1);
+    }
+
     private function record(string $source): array
     {
         return [

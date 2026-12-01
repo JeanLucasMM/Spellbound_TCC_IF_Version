@@ -4,7 +4,7 @@
         <header class="sb-dialog-header">
             <div class="sb-grimoire-title">
                 <span class="sb-grimoire-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 5h14v14H5zM8 8h8m-8 4h8m-8 4h5"/></svg></span>
-                <div><small>Catálogo do Grimório</small><h2 id="spell-catalog-title">Escolher feitiços</h2></div>
+                <div class="sb-catalog-heading"><small title="{{ $character->spellListsLabel() }}">{{ $character->spellListsLabel() }}</small><h2 id="spell-catalog-title">Escolher feitiços</h2></div>
             </div>
             <form class="sb-dialog-filters" method="GET" action="{{ route('characters.show', $character) }}">
                 <input type="hidden" name="catalog" value="1">
@@ -27,10 +27,12 @@
                             @endif
                         @endforeach
                         <label class="sb-source-option sb-source-versions"><input type="checkbox" name="all_versions" value="1" @checked($allVersions)><span>Mostrar também versões anteriores</span></label>
-                        <button class="sb-action" type="submit">Aplicar fontes</button>
+
                     </div>
                 </details>
-                <button class="sb-action sb-outline" type="submit">Filtrar</button>
+                <select name="level" aria-label="Círculo"><option value="">Todos os círculos</option>@for($i = 0; $i <= 9; $i++)<option value="{{ $i }}" @selected(request('level') === (string) $i)>{{ $i === 0 ? 'Truques' : $i.'º círculo' }}</option>@endfor</select>
+                <select name="school" aria-label="Escola"><option value="">Todas as escolas</option>@foreach($schools as $school)<option value="{{ $school }}" @selected(request('school') === $school)>{{ $school }}</option>@endforeach</select>
+
             </form>
             <button class="sb-dialog-close" type="button" data-dialog-close aria-label="Fechar catálogo">×</button>
         </header>
@@ -53,7 +55,11 @@
                         </form>
                     </div>
                 @empty
-                    <div class="sb-grimoire-empty"><p>Nenhum feitiço disponível.</p></div>
+                    <div class="sb-grimoire-empty"><p>Nenhum feitiço disponível.</p>
+                        @if(!$character->effectiveSpellLists())
+                            <p>Escolha as listas ao editar o personagem.</p>
+                        @endif
+                    </div>
                 @endforelse
                 @if($available->hasPages())
                     <nav class="sb-pagination" aria-label="Paginação">

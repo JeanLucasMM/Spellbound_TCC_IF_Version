@@ -75,6 +75,9 @@ class CharacterCastingController extends Controller
             $character->spellSlots()
                 ->when($data['type'] === 'short', fn ($query) => $query->where('type', 'pact'))
                 ->update(['current' => DB::raw('maximum')]);
+            DB::table('character_spells')->where('character_id', $character->id)
+                ->whereIn('free_casts_recovery', $data['type'] === 'short' ? ['short_rest'] : ['short_rest', 'long_rest', 'day'])
+                ->update(['free_casts_current' => DB::raw('free_casts_max')]);
         });
 
         if ($request->expectsJson()) return response()->json(['message' => $data['type'] === 'short' ? 'Descanso curto concluído.' : 'Descanso longo concluído.']);
@@ -85,7 +88,7 @@ class CharacterCastingController extends Controller
     {
         abort_unless($character->isOwnedBy($request->user()), 403);
         $data = $request->validate([
-            'resource' => ['required', 'in:slot,cantrip,ritual'],
+            'resource' => ['required', 'in:slot,cantrip,ritual,free,none'],
             'slot_id' => ['nullable', 'integer'],
             'replace_concentration' => ['sometimes', 'boolean'],
         ]);
@@ -96,11 +99,17 @@ class CharacterCastingController extends Controller
             $character->syncSpellSlots();
             $resource = $data['resource'];
             $ritualFromBook = $resource === 'ritual' && $spell->ritual && $character->class_name === 'Mago';
-            if ($spell->level > 0 && !$spell->pivot->prepared && !$ritualFromBook) {
+            if ($spell->level > 0 && !$spell->pivot->prepared && !$spell->pivot->always_prepared && !$ritualFromBook && !in_array($resource, ['free', 'none'], true)) {
                 throw ValidationException::withMessages(['spell' => 'Prepare o feitiço antes de conjurar.']);
             }
             if (($spell->level === 0 && $resource !== 'cantrip') || ($spell->level > 0 && $resource === 'cantrip') || ($resource === 'ritual' && !$spell->ritual)) {
                 throw ValidationException::withMessages(['resource' => 'Modo de conjuração inválido.']);
+            }
+            if ($resource === 'free' && $spell->pivot->free_casts_current < 1) {
+                throw ValidationException::withMessages(['resource' => 'Não há usos gratuitos disponíveis.']);
+            }
+            if ($resource === 'none' && !$spell->pivot->cast_without_slot) {
+                throw ValidationException::withMessages(['resource' => 'Conjuração sem espaço não configurada.']);
             }
             if ($spell->concentration && $character->concentration_spell_id && empty($data['replace_concentration'])) {
                 throw ValidationException::withMessages(['concentration' => 'Confirme a substituição da concentração atual.']);
@@ -114,6 +123,9 @@ class CharacterCastingController extends Controller
                 }
                 $slot->decrement('current');
                 $level = $slot->level;
+            }
+            if ($resource === 'free') {
+                $character->spells()->updateExistingPivot($spell->id, ['free_casts_current' => $spell->pivot->free_casts_current - 1]);
             }
             if ($spell->concentration) {
                 $character->concentration_spell_id = $spell->id;

@@ -3,10 +3,13 @@ const base = grimoire.dataset.grimoireUrl;
 let catalogUrl = new URL(base);
 catalogUrl.searchParams.set('catalog', '1');
 let busy = false;
+let noticeTimer;
+let filterTimer;
+let filterRevision = 0;
 const noteTimers = new Map();
 const noteRequests = new Map();
 
-function filterGrimoire() {
+function filterGrimoire(openMatches = true) {
     const term = grimoire.querySelector('#grimoire-search').value.trim().toLocaleLowerCase('pt-BR');
     const onlyPrepared = grimoire.querySelector('#prepared-filter').getAttribute('aria-pressed') === 'true';
     let total = 0;
@@ -18,7 +21,7 @@ function filterGrimoire() {
             if (matches) count++;
         });
         circle.hidden = count === 0;
-        if (count && (term || onlyPrepared)) circle.open = true;
+        if (openMatches && count && (term || onlyPrepared)) circle.open = true;
         circle.querySelector('[data-circle-count]').textContent = count;
         total += count;
     });
@@ -27,11 +30,15 @@ function filterGrimoire() {
 
 function showMessage(message, error = false) {
     const dialogs = [...grimoire.querySelectorAll('dialog[open]')];
-    const dialog = dialogs.at(-1);
+    const dialog = dialogs.find(node => node.matches(':modal') && node === document.activeElement?.closest('dialog')) || dialogs.at(-1);
     let target = dialog?.querySelector('.sb-dialog-feedback') || grimoire.querySelector('.sb-live-notice');
     target.textContent = message;
     target.hidden = false;
     target.classList.toggle('is-error', error);
+    if (target.matches('.sb-live-notice')) {
+        clearTimeout(noticeTimer);
+        if (!error) noticeTimer = setTimeout(() => { target.hidden = true; }, 3200);
+    }
 }
 
 async function request(url, options = {}) {
@@ -109,20 +116,50 @@ function replaceRegion(selector, fresh) {
 function refreshMain(fresh) {
     const circles = new Map([...grimoire.querySelectorAll('[data-circle]')].map(node => [node.dataset.circle, node.open]));
     const notes = [...grimoire.querySelectorAll('[data-note-editor]:not([hidden])')].map(node => node.closest('[data-spell-id]').dataset.spellId);
-    ['.sb-slot-section', '.sb-hero-counts', '.sb-grimoire-groups'].forEach(selector => replaceRegion(selector, fresh));
+    ['.sb-slot-section', '.sb-grimoire-identity', '.sb-grimoire-groups'].forEach(selector => replaceRegion(selector, fresh));
     grimoire.querySelectorAll('[data-circle]').forEach(node => { if (circles.has(node.dataset.circle)) node.open = circles.get(node.dataset.circle); });
     notes.forEach(id => { const row = grimoire.querySelector(`[data-spell-id="${id}"]`); if (row) toggleNote(row, true); });
-    filterGrimoire();
+    filterGrimoire(false);
 }
 
 function refreshCatalog(fresh, resetPreview = false) {
     const current = grimoire.querySelector('#spell-catalog');
     const next = fresh.querySelector('#spell-catalog');
+    const sourcesOpen = current.querySelector('.sb-source-picker')?.open;
     const listTop = current.querySelector('.sb-dialog-list').scrollTop;
     const previewTop = current.querySelector('.sb-dialog-preview')?.scrollTop || 0;
     current.replaceChildren(...next.childNodes);
+    if (sourcesOpen && !resetPreview) current.querySelector('.sb-source-picker').open = true;
     current.querySelector('.sb-dialog-list').scrollTop = listTop;
     if (!resetPreview) current.querySelector('.sb-dialog-preview').scrollTop = previewTop;
+}
+
+function scheduleCatalogFilter(form, delay = 0) {
+    const url = new URL(form.action);
+    url.search = new URLSearchParams(new FormData(form)).toString();
+    const revision = ++filterRevision;
+    clearTimeout(filterTimer);
+    const update = () => {
+        if (revision !== filterRevision) return;
+        if (busy) { filterTimer = setTimeout(update, 80); return; }
+        run(async () => {
+            const fresh = await fragment(url);
+            if (revision !== filterRevision) return;
+            catalogUrl = url;
+            const current = grimoire.querySelector('#spell-catalog');
+            const next = fresh.querySelector('#spell-catalog');
+            const filters = current.querySelector('.sb-dialog-filters');
+            for (const field of filters.elements) {
+                if (field.type === 'checkbox') field.checked = url.searchParams.getAll(field.name).includes(field.value);
+                else if (field.name && url.searchParams.has(field.name)) field.value = url.searchParams.get(field.name);
+            }
+            current.querySelector('.sb-dialog-catalog-body').replaceWith(next.querySelector('.sb-dialog-catalog-body'));
+            current.querySelector('.sb-source-picker > summary').textContent = next.querySelector('.sb-source-picker > summary').textContent;
+            const feedback = current.querySelector('.sb-dialog-feedback');
+            if (feedback) feedback.hidden = true;
+        });
+    };
+    filterTimer = setTimeout(update, delay);
 }
 
 function refreshDetail(fresh, preserve = false) {
@@ -152,9 +189,39 @@ async function run(action) {
     finally { busy = false; grimoire.removeAttribute('aria-busy'); }
 }
 
+function resetLoadout(form) {
+    form.reset();
+    form.action = form.dataset.storeUrl;
+    form.elements._method.value = 'POST';
+    form.querySelector('[data-loadout-save]').textContent = 'Salvar loadout';
+    form.querySelectorAll('[data-loadout-row]').forEach(row => row.hidden = false);
+}
+
+function refreshAuxiliary(fresh, form) {
+    for (const id of ['custom-slots', 'spell-loadouts']) {
+        const current = grimoire.querySelector(`#${id}`);
+        const next = fresh.querySelector(`#${id}`);
+        if (!next) { current?.remove(); continue; }
+        if (!current) { grimoire.append(next); continue; }
+        if (!current.open) { current.replaceWith(next); continue; }
+        if (id === 'spell-loadouts') {
+            const saved = current.querySelector('.sb-loadout-saved');
+            saved.replaceWith(next.querySelector('.sb-loadout-saved'));
+            if (form.matches('.sb-loadout-form')) resetLoadout(form);
+            current.querySelectorAll('[data-loadout-row] input').forEach(input => {
+                const newInput = next.querySelector(`[data-loadout-row] input[value="${input.value}"]`);
+                if (newInput) input.dataset.prepared = newInput.dataset.prepared;
+            });
+        }
+    }
+}
+
 function openDialog(id) {
     const dialog = grimoire.querySelector(`#${id}`);
-    if (dialog && !dialog.open) dialog.showModal();
+    if (dialog && !dialog.open) {
+        dialog.showModal();
+        if (id === 'spell-cast') renderCastPreview(dialog.querySelector('form'));
+    }
 }
 
 async function loadDetail(url) {
@@ -167,7 +234,21 @@ async function loadDetail(url) {
 grimoire.addEventListener('click', event => {
     const button = event.target.closest('button');
     const link = event.target.closest('a[href]');
-    if (button?.id === 'prepared-filter') {
+    if (button?.hasAttribute('data-loadout-edit')) {
+        const data = JSON.parse(button.dataset.loadoutEdit);
+        const form = button.closest('dialog').querySelector('.sb-loadout-form');
+        resetLoadout(form);
+        form.action = data.url;
+        form.elements._method.value = 'PATCH';
+        form.elements.name.value = data.name;
+        form.elements.description.value = data.description || '';
+        form.querySelectorAll('[data-loadout-row] input').forEach(input => input.checked = data.ids.map(String).includes(input.value));
+        form.querySelector('[data-loadout-save]').textContent = 'Salvar alterações';
+    } else if (button?.hasAttribute('data-loadout-reset')) {
+        resetLoadout(button.closest('form'));
+    } else if (button?.hasAttribute('data-loadout-current')) {
+        button.closest('form').querySelectorAll('[data-loadout-row] input').forEach(input => input.checked = input.dataset.prepared === '1');
+    } else if (button?.id === 'prepared-filter') {
         button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true'));
         filterGrimoire();
     } else if (button?.hasAttribute('data-dialog-close')) {
@@ -189,6 +270,7 @@ grimoire.addEventListener('click', event => {
         if (open) row.querySelector('textarea').focus();
     } else if (button?.dataset.sources) {
         button.closest('.sb-source-menu').querySelectorAll('input[name="sources[]"]').forEach(input => input.checked = button.dataset.sources === 'all');
+        scheduleCatalogFilter(button.closest('form'));
     } else if (button?.dataset.resource) {
         const form = button.closest('form');
         form.querySelectorAll('[data-resource]').forEach(option => option.setAttribute('aria-pressed', String(option === button)));
@@ -196,6 +278,7 @@ grimoire.addEventListener('click', event => {
         form.querySelector('[data-cast-slot]').value = button.dataset.slot || '';
         const upcast = form.querySelector('[data-upcast]');
         if (upcast) upcast.hidden = Number(button.dataset.level) <= Number(upcast.dataset.baseLevel);
+        renderCastPreview(form);
     } else if (link && link.origin === location.origin && link.pathname === new URL(base).pathname && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
         event.preventDefault();
         const url = new URL(link.href);
@@ -207,6 +290,11 @@ grimoire.addEventListener('click', event => {
 
 grimoire.addEventListener('input', event => {
     if (event.target.id === 'grimoire-search') filterGrimoire();
+    if (event.target.matches('.sb-dialog-filters input[type=search]')) scheduleCatalogFilter(event.target.form, 350);
+    if (event.target.matches('[data-loadout-search]')) {
+        const term = event.target.value.toLocaleLowerCase('pt-BR');
+        event.target.closest('form').querySelectorAll('[data-loadout-row]').forEach(row => row.hidden = !row.dataset.name.toLocaleLowerCase('pt-BR').includes(term));
+    }
     const form = event.target.closest('[data-note]');
     if (!form) return;
     const id = form.dataset.note;
@@ -217,10 +305,15 @@ grimoire.addEventListener('input', event => {
     noteTimers.set(id, setTimeout(() => saveNote(form).catch(error => showMessage(error.message, true)), 650));
 });
 
+grimoire.addEventListener('change', event => {
+    if (event.target.matches('.sb-dialog-filters select, .sb-dialog-filters input[type=checkbox]')) scheduleCatalogFilter(event.target.form);
+});
+
 grimoire.addEventListener('submit', event => {
     const form = event.target;
     if (event.defaultPrevented) return;
     event.preventDefault();
+    if (form.matches('.sb-dialog-filters')) { scheduleCatalogFilter(form); return; }
     if (form.matches('[data-note]')) { saveNote(form).catch(error => showMessage(error.message, true)); return; }
     const data = new FormData(form, event.submitter || undefined);
     const dialog = form.closest('dialog');
@@ -243,7 +336,7 @@ grimoire.addEventListener('submit', event => {
         refreshMain(fresh);
         if (catalog.open) refreshCatalog(fresh);
         if (detail?.open) refreshDetail(fresh, true);
-        replaceRegion('#custom-slots', fresh);
+        refreshAuxiliary(fresh, form);
         showMessage(result.message || 'Atualizado.');
     });
 });
@@ -251,4 +344,4 @@ grimoire.addEventListener('submit', event => {
 const initial = new URL(location.href);
 if (initial.searchParams.has('catalog')) catalogUrl = initial;
 const auto = grimoire.querySelector('[data-auto-open]');
-if (auto) auto.showModal();
+if (auto) openDialog(auto.id);

@@ -6,6 +6,7 @@ use App\Http\Controllers\CharacterCastingController;
 use App\Http\Controllers\CharacterSpellController;
 use App\Http\Controllers\SpellCollectionController;
 use App\Http\Controllers\SpellController;
+use App\Http\Controllers\SpellLoadoutController;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'welcome');
@@ -27,6 +28,11 @@ Route::middleware('auth')->group(function () {
     Route::patch('/characters/{character}/slots/configure', [CharacterCastingController::class, 'configure'])->name('characters.slots.configure');
     Route::post('/characters/{character}/rest', [CharacterCastingController::class, 'rest'])->name('characters.rest');
     Route::post('/characters/{character}/spells/{spell}/cast', [CharacterCastingController::class, 'cast'])->name('characters.spells.cast');
+    Route::patch('/characters/{character}/spells/{spell}/resources', [CharacterSpellController::class, 'resources'])->name('characters.spells.resources');
+    Route::post('/characters/{character}/loadouts', [SpellLoadoutController::class, 'store'])->name('characters.loadouts.store');
+    Route::patch('/characters/{character}/loadouts/{loadout}', [SpellLoadoutController::class, 'update'])->name('characters.loadouts.update');
+    Route::post('/characters/{character}/loadouts/{loadout}/apply', [SpellLoadoutController::class, 'apply'])->name('characters.loadouts.apply');
+    Route::delete('/characters/{character}/loadouts/{loadout}', [SpellLoadoutController::class, 'destroy'])->name('characters.loadouts.destroy');
     Route::delete('/characters/{character}/concentration', [CharacterCastingController::class, 'stopConcentration'])->name('characters.concentration.destroy');
     Route::post('/characters/{character}/spells', [CharacterSpellController::class, 'store'])->name('characters.spells.store');
     Route::patch('/characters/{character}/spells/{spell}', [CharacterSpellController::class, 'update'])->name('characters.spells.update');

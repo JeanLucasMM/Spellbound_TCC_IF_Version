@@ -67,6 +67,53 @@ class SpellLibraryTest extends TestCase
         $this->post(route('spells.store'), $this->spellData($collection))->assertSessionHasErrors('spell_collection_id');
     }
 
+    public function test_creation_is_available_only_inside_an_owned_homebrew_collection(): void
+    {
+        $user = User::factory()->create();
+        $owned = SpellCollection::create(['user_id' => $user->id, 'name' => 'Minhas magias', 'type' => 'homebrew']);
+        $other = SpellCollection::create(['user_id' => User::factory()->create()->id, 'name' => 'Outra coleção', 'type' => 'homebrew']);
+        $official = SpellCollection::create(['name' => 'Livro oficial', 'type' => 'official']);
+        $this->withoutVite();
+        $this->actingAs($user)->get(route('spells.create'))->assertForbidden();
+        $this->get(route('spells.create', ['collection' => $other->id]))->assertNotFound();
+        $this->get(route('spells.create', ['collection' => $official->id]))->assertNotFound();
+        $this->get(route('spells.create', ['collection' => $owned->id]))->assertOk()->assertSee('Novo feitiço')->assertSee('Minhas magias');
+        $this->get(route('spells.index', ['collection' => $official->id]))->assertOk()->assertDontSee('+ Novo feitiço');
+        $this->get(route('spells.index', ['collection' => $owned->id]))->assertOk()->assertSee('+ Novo feitiço');
+        $data = $this->spellData($owned);
+        unset($data['spell_collection_id']);
+        $this->post(route('spells.store'), $data)->assertSessionHasErrors('spell_collection_id');
+        $this->assertDatabaseCount('spells', 0);
+    }
+
+    public function test_homebrew_editor_persists_components_lists_and_upcasting(): void
+    {
+        $user = User::factory()->create();
+        $collection = SpellCollection::create(['user_id' => $user->id, 'name' => 'Minhas magias', 'type' => 'homebrew']);
+        $data = array_replace($this->spellData($collection), [
+            'level' => 2, 'components_set' => 1, 'component_codes' => ['M', 'V', 'S'],
+            'materials' => 'Uma pérola', 'class_lists_set' => 1, 'class_lists' => ['cleric', 'wizard'],
+            'higher_levels' => 'Aumenta em 1d6 por círculo.', 'concentration' => 1, 'ritual' => 1,
+        ]);
+        $this->actingAs($user)->post(route('spells.store'), $data)->assertRedirect();
+        $spell = $collection->spells()->firstOrFail();
+        $this->assertSame('V, S, M', $spell->components);
+        $this->assertSame('Uma pérola', $spell->materials);
+        $this->assertSame(['cleric', 'wizard'], $spell->class_lists);
+        $this->assertSame('Aumenta em 1d6 por círculo.', $spell->higher_levels);
+        $this->assertTrue($spell->concentration);
+        $this->assertTrue($spell->ritual);
+        $this->patch(route('spells.update', $spell), array_replace($data, [
+            'component_codes' => ['V'], 'class_lists' => [], 'concentration' => 0, 'ritual' => 0,
+        ]))->assertRedirect();
+        $spell->refresh();
+        $this->assertSame('V', $spell->components);
+        $this->assertNull($spell->materials);
+        $this->assertNull($spell->class_lists);
+        $this->assertFalse($spell->concentration);
+        $this->assertFalse($spell->ritual);
+    }
+
     private function spellData(SpellCollection $collection): array
     {
         return [

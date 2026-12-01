@@ -34,6 +34,15 @@ class FiveEToolsClient
         return $data['spell'];
     }
 
+    public function classIndex(): array
+    {
+        $data = $this->getJson(config('spells.fiveetools.class_index_url'));
+        if ($data === [] || !isset($data['xphb']) || !is_array($data['xphb'])) {
+            throw new RuntimeException('Índice de listas de feitiços inválido.');
+        }
+        return $data;
+    }
+
     private function getJson(string $url): array
     {
         $data = Http::acceptJson()->withUserAgent('Spellbound/1.0')

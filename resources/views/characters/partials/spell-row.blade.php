@@ -6,7 +6,7 @@
         <div class="sb-grimoire-row-name">
             <a href="{{ route('characters.show', ['character' => $character, 'spell' => $spell->id]) }}">{{ $spell->name }}</a>
             <button type="button" class="sb-note-toggle" data-note-toggle aria-label="Anotar neste feitiço" title="Anotar neste feitiço" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L9 17l-4 1 1-4L16.5 3.5Z"/></svg></button>
-            @if($spell->level > 0)
+            @if($spell->level > 0 && !$spell->pivot->always_prepared)
                 <form method="POST" action="{{ route('characters.spells.update', [$character, $spell]) }}">
                     @csrf @method('PATCH')
                     <input type="hidden" name="prepared" value="{{ $spell->pivot->prepared ? 0 : 1 }}">
@@ -14,7 +14,15 @@
                     <button type="submit" @class(['sb-prepare-pill', 'is-prepared' => $spell->pivot->prepared]) title="{{ $spell->pivot->prepared ? 'Despreparar' : 'Preparar' }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 4h10v16l-5-3-5 3V4Z"/>@if($spell->pivot->prepared)<path d="m9 10 2 2 4-4"/>@endif</svg>{{ $spell->pivot->prepared ? 'Preparado' : 'Preparar' }}</button>
                 </form>
             @endif
-            @if($spell->concentration)<span class="sb-magic-tag concentration">Concentração</span>@endif
+            @if($spell->pivot->always_prepared)
+                <span class="sb-magic-tag ritual">Sempre preparado</span>
+            @endif
+            @if($spell->pivot->free_casts_max)
+                <span class="sb-magic-tag ritual">Usos {{ $spell->pivot->free_casts_current }}/{{ $spell->pivot->free_casts_max }}</span>
+            @endif
+            @if($spell->concentration)
+                <span class="sb-magic-tag concentration">{{ (int) $character->concentration_spell_id === (int) $spell->id ? 'Concentrando' : 'Concentração' }}</span>
+            @endif
             @if($spell->ritual)<span class="sb-magic-tag ritual">Ritual</span>@endif
         </div>
         <p>{{ $spell->school }} · {{ $spell->collection->name }}</p>

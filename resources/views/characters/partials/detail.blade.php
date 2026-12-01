@@ -20,12 +20,33 @@
             <article class="sb-book-article" data-tab-panel="origin" hidden>
                 <h2>Origem &amp; usos</h2>
                 <div class="sb-cast-profile"><span><strong>{{ $character->class_name }}</strong><small>{{ $character->castingType() }}</small></span><span>CD <b>{{ $character->spellSaveDc() }}</b></span><span>Ataque <b>{{ sprintf('%+d', $character->spellAttackBonus()) }}</b></span></div>
-                @if($spell->level > 0)
+                @if($spell->level > 0 && !$spell->pivot->always_prepared)
                     <form method="POST" action="{{ route('characters.spells.update', [$character, $spell]) }}">
                         @csrf
                         @method('PATCH')
                         <input type="hidden" name="prepared" value="{{ $spell->pivot->prepared ? 0 : 1 }}">
                         <button class="sb-action sb-outline" type="submit">{{ $spell->pivot->prepared ? 'Despreparar' : 'Preparar' }}</button>
+                    </form>
+                @endif
+                @if($spell->level > 0)
+                    <form class="sb-resource-form" method="POST" action="{{ route('characters.spells.resources', [$character, $spell]) }}">
+                        @csrf
+                        @method('PATCH')
+                        <h3>Recursos próprios</h3>
+                        <input type="hidden" name="always_prepared" value="0">
+                        <label class="sb-check-line"><input type="checkbox" name="always_prepared" value="1" @checked($spell->pivot->always_prepared)> Sempre preparado</label>
+                        <input type="hidden" name="cast_without_slot" value="0">
+                        <label class="sb-check-line"><input type="checkbox" name="cast_without_slot" value="1" @checked($spell->pivot->cast_without_slot)> Conjurar sem consumir espaço</label>
+                        <div class="sb-resource-grid">
+                            <label>Máximo<input type="number" name="free_casts_max" min="0" max="999" value="{{ $spell->pivot->free_casts_max }}" required></label>
+                            <label>Atual<input type="number" name="free_casts_current" min="0" max="999" value="{{ $spell->pivot->free_casts_current }}" required></label>
+                            <label>Recuperação<select name="free_casts_recovery">
+                                @foreach(['manual' => 'Manual', 'short_rest' => 'Descanso curto', 'long_rest' => 'Descanso longo', 'day' => 'Por dia / descanso longo'] as $key => $label)
+                                    <option value="{{ $key }}" @selected($spell->pivot->free_casts_recovery === $key)>{{ $label }}</option>
+                                @endforeach
+                            </select></label>
+                        </div>
+                        <button type="submit" class="sb-action">Salvar recursos</button>
                     </form>
                 @endif
                 <h3>Anotações pessoais</h3>

@@ -20,6 +20,7 @@ class CharacterSpellController extends Controller
         $spell = Spell::findOrFail($data['spell_id']);
         abort_unless($spell->collection->type === 'official' || $spell->collection->isOwnedBy($request->user()), 403);
 
+        abort_unless(Spell::whereKey($spell->id)->forList($character->effectiveSpellLists())->exists(), 422, 'Feitiço fora da lista de conjuração selecionada.');
         $character->spells()->syncWithoutDetaching([$spell->id]);
 
         if ($request->expectsJson()) return response()->json(['message' => 'Feitiço adicionado.']);
@@ -34,12 +35,37 @@ class CharacterSpellController extends Controller
         abort_unless($character->spells()->where('spells.id', $spell->id)->exists(), 404);
         abort_if($spell->level === 0, 422);
         $data = $request->validate(['prepared' => ['required', 'boolean']]);
-        $character->spells()->updateExistingPivot($spell->id, ['prepared' => $data['prepared']]);
+        DB::transaction(function () use ($character, $spell, $data) {
+            $character = Character::whereKey($character->id)->lockForUpdate()->firstOrFail();
+            $linked = $character->spells()->where('spells.id', $spell->id)->firstOrFail();
+            abort_if($linked->pivot->always_prepared && !$data['prepared'], 422, 'Este feitiço está sempre preparado.');
+            $character->spells()->updateExistingPivot($spell->id, ['prepared' => $data['prepared']]);
+        });
 
         if ($request->expectsJson()) return response()->json(['message' => 'Preparação atualizada.']);
         return to_route('characters.show', $request->boolean('from_list')
             ? ['character' => $character]
             : ['character' => $character, 'spell' => $spell->id]);
+    }
+
+    public function resources(Request $request, Character $character, Spell $spell): JsonResponse
+    {
+        abort_unless($character->isOwnedBy($request->user()), 403);
+        abort_if($spell->level === 0, 422);
+        $data = $request->validate([
+            'always_prepared' => ['required', 'boolean'],
+            'cast_without_slot' => ['required', 'boolean'],
+            'free_casts_max' => ['required', 'integer', 'between:0,999'],
+            'free_casts_current' => ['required', 'integer', 'min:0', 'lte:free_casts_max'],
+            'free_casts_recovery' => ['required', 'in:manual,short_rest,long_rest,day'],
+        ]);
+        DB::transaction(function () use ($character, $spell, $data) {
+            $character = Character::whereKey($character->id)->lockForUpdate()->firstOrFail();
+            $character->spells()->where('spells.id', $spell->id)->firstOrFail();
+            if ($data['always_prepared']) $data['prepared'] = true;
+            $character->spells()->updateExistingPivot($spell->id, $data);
+        });
+        return response()->json(['message' => 'Recursos do feitiço atualizados.']);
     }
 
     public function destroy(Request $request, Character $character, Spell $spell): RedirectResponse|JsonResponse

@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Character extends Model
 {
     public const CLASS_PRESETS = [
+        'Artífice' => ['half_up', 'intelligence'],
         'Bardo' => ['full', 'charisma'],
         'Clérigo' => ['full', 'wisdom'],
         'Druida' => ['full', 'wisdom'],
@@ -61,13 +62,38 @@ class Character extends Model
 
     protected $fillable = [
         'user_id', 'name', 'class_name', 'level', 'image_path', 'caster_type',
-        'casting_ability', 'casting_score', 'spell_save_dc_bonus', 'spell_attack_bonus_extra',
+        'casting_ability', 'casting_score', 'spell_save_dc_bonus', 'spell_attack_bonus_extra', 'spell_lists',
     ];
 
     protected $attributes = [
         'caster_type' => 'full', 'casting_ability' => 'intelligence', 'casting_score' => 10,
         'spell_save_dc_bonus' => 0, 'spell_attack_bonus_extra' => 0,
     ];
+
+    protected function casts(): array
+    {
+        return ['spell_lists' => 'array'];
+    }
+
+    public function effectiveSpellLists(): array
+    {
+        if ($this->spell_lists !== null) {
+            return $this->spell_lists;
+        }
+
+        $suggested = Spell::suggestList($this->class_name);
+        return $suggested === 'none' ? [] : [$suggested];
+    }
+
+    public function spellListsLabel(): string
+    {
+        $lists = $this->effectiveSpellLists();
+        if (in_array('all', $lists, true)) return 'Todas as listas';
+        if (!$lists) return 'Homebrews sem restrição';
+
+        $labels = array_map(fn ($code) => Spell::LISTS[$code] ?? $code, $lists);
+        return implode(' · ', $labels);
+    }
 
     public function user(): BelongsTo
     {
@@ -76,7 +102,12 @@ class Character extends Model
 
     public function spells(): BelongsToMany
     {
-        return $this->belongsToMany(Spell::class, 'character_spells')->withPivot('prepared', 'personal_notes', 'image_path')->withTimestamps();
+        return $this->belongsToMany(Spell::class, 'character_spells')->withPivot('prepared', 'personal_notes', 'image_path', 'always_prepared', 'cast_without_slot', 'free_casts_max', 'free_casts_current', 'free_casts_recovery')->withTimestamps();
+    }
+
+    public function loadouts(): HasMany
+    {
+        return $this->hasMany(SpellLoadout::class);
     }
 
     public function isOwnedBy(User $user): bool
