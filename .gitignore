@@ -22,3 +22,8 @@
 Homestead.json
 Homestead.yaml
 Thumbs.db
+/.env.*
+!/.env.example
+/docs/registro-tecnico.md
+*.sql
+*.sqlite*

@@ -53,10 +53,8 @@ class CharacterCastingController extends Controller
                     if ($slot->exists) $slot->delete();
                     continue;
                 }
-                $current = $slot->exists
-                    ? min($maximum, $slot->current + max(0, $maximum - $slot->maximum))
-                    : $maximum;
-                $slot->fill(['maximum' => $maximum, 'current' => $current])->save();
+                $slot->adjustCapacity($maximum);
+                $slot->save();
             }
         });
 
@@ -80,8 +78,10 @@ class CharacterCastingController extends Controller
                 ->update(['free_casts_current' => DB::raw('free_casts_max')]);
         });
 
-        if ($request->expectsJson()) return response()->json(['message' => $data['type'] === 'short' ? 'Descanso curto concluído.' : 'Descanso longo concluído.']);
-        return to_route('characters.show', $character)->with('status', $data['type'] === 'short' ? 'Descanso curto concluído.' : 'Descanso longo concluído.');
+        $message = $data['type'] === 'short' ? 'Descanso curto concluído.' : 'Descanso longo concluído.';
+
+        if ($request->expectsJson()) return response()->json(['message' => $message]);
+        return to_route('characters.show', $character)->with('status', $message);
     }
 
     public function cast(Request $request, Character $character, Spell $spell): RedirectResponse|JsonResponse
@@ -134,8 +134,10 @@ class CharacterCastingController extends Controller
             return $level;
         });
 
-        if ($request->expectsJson()) return response()->json(['message' => $spell->name.' conjurado'.($level > 0 ? ' no '.$level.'º círculo.' : '.')]);
-        return to_route('characters.show', $character)->with('status', $spell->name.' conjurado'.($level > 0 ? ' no '.$level.'º círculo.' : '.'));
+        $message = $spell->name.' conjurado'.($level > 0 ? ' no '.$level.'º círculo.' : '.');
+
+        if ($request->expectsJson()) return response()->json(['message' => $message]);
+        return to_route('characters.show', $character)->with('status', $message);
     }
 
     public function stopConcentration(Request $request, Character $character): RedirectResponse|JsonResponse

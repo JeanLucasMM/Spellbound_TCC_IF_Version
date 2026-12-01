@@ -190,10 +190,7 @@ class Character extends Model
 
         foreach ($capacities as $level => $maximum) {
             $slot = $this->spellSlots()->firstOrNew(['type' => $type, 'level' => $level]);
-            $current = $slot->exists
-                ? min($maximum, $slot->current + max(0, $maximum - $slot->maximum))
-                : $maximum;
-            $slot->fill(['maximum' => $maximum, 'current' => $current]);
+            $slot->adjustCapacity($maximum);
             if ($slot->isDirty()) {
                 $slot->save();
             }
