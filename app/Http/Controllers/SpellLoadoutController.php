@@ -12,17 +12,20 @@ class SpellLoadoutController extends Controller
     public function store(Request $request, Character $character): JsonResponse
     {
         abort_unless($character->isOwnedBy($request->user()), 403);
-        $data = $this->validateLoadout($request, $character);
-        $character->loadouts()->create($data);
+        DB::transaction(function () use ($request, $character) {
+            $character = Character::whereKey($character->id)->lockForUpdate()->firstOrFail();
+            $character->loadouts()->create($this->validateLoadout($request, $character));
+        });
         return response()->json(['message' => 'Loadout salvo.']);
     }
 
     public function update(Request $request, Character $character, int $loadout): JsonResponse
     {
         abort_unless($character->isOwnedBy($request->user()), 403);
-        $saved = $character->loadouts()->findOrFail($loadout);
-        $data = $this->validateLoadout($request, $character);
-        $saved->update($data);
+        DB::transaction(function () use ($request, $character, $loadout) {
+            $character = Character::whereKey($character->id)->lockForUpdate()->firstOrFail();
+            $character->loadouts()->findOrFail($loadout)->update($this->validateLoadout($request, $character));
+        });
         return response()->json(['message' => 'Loadout atualizado.']);
     }
 
@@ -55,6 +58,7 @@ class SpellLoadoutController extends Controller
         ]);
         $ids = $character->spells()->where('level', '>', 0)->wherePivot('always_prepared', false)->pluck('spells.id')->all();
         abort_if(array_diff($data['spell_ids'] ?? [], $ids), 422, 'Seleção de feitiços inválida.');
-        return $data + ['spell_ids' => []];
+        $data['spell_ids'] = array_map('intval', $data['spell_ids'] ?? []);
+        return $data;
     }
 }

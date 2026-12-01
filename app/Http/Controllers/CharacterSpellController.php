@@ -20,8 +20,11 @@ class CharacterSpellController extends Controller
         $spell = Spell::findOrFail($data['spell_id']);
         abort_unless($spell->collection->type === 'official' || $spell->collection->isOwnedBy($request->user()), 403);
 
-        abort_unless(Spell::whereKey($spell->id)->forList($character->effectiveSpellLists())->exists(), 422, 'Feitiço fora da lista de conjuração selecionada.');
-        $character->spells()->syncWithoutDetaching([$spell->id]);
+        DB::transaction(function () use ($character, $spell) {
+            $character = Character::whereKey($character->id)->lockForUpdate()->firstOrFail();
+            abort_unless(Spell::whereKey($spell->id)->forList($character->effectiveSpellLists())->exists(), 422, 'Feitiço fora da lista de conjuração selecionada.');
+            $character->spells()->syncWithoutDetaching([$spell->id]);
+        });
 
         if ($request->expectsJson()) return response()->json(['message' => 'Feitiço adicionado.']);
         return to_route('characters.show', $request->boolean('catalog')
@@ -79,6 +82,7 @@ class CharacterSpellController extends Controller
             }
             $path = $character->spells()->where('spells.id', $spell->id)->first()?->pivot->image_path;
             $character->spells()->detach($spell->id);
+            foreach ($character->loadouts()->get() as $loadout) $loadout->removeSpell($spell->id);
             return $path;
         });
         if ($path) Storage::disk('local')->delete($path);
@@ -88,9 +92,13 @@ class CharacterSpellController extends Controller
     }
     public function notes(Request $request, Character $character, Spell $spell): JsonResponse
     {
-        $this->linkedSpell($request, $character, $spell);
+        abort_unless($character->isOwnedBy($request->user()), 403);
         $data = $request->validate(['personal_notes' => ['nullable', 'string', 'max:8000']]);
-        $character->spells()->updateExistingPivot($spell->id, ['personal_notes' => $data['personal_notes'] ?? null]);
+        DB::transaction(function () use ($character, $spell, $data) {
+            $character = Character::whereKey($character->id)->lockForUpdate()->firstOrFail();
+            $character->spells()->whereKey($spell->id)->firstOrFail();
+            $character->spells()->updateExistingPivot($spell->id, ['personal_notes' => $data['personal_notes'] ?? null]);
+        });
         return response()->json(['message' => 'Anotação salva.']);
     }
 

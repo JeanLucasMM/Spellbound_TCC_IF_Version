@@ -31,11 +31,16 @@ class CharacterController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $this->validateCharacter($request);
-        $character = DB::transaction(function () use ($data, $request) {
-            $character = Character::create($data + ['user_id' => $request->user()->id]);
-            $character->syncSpellSlots();
-            return $character;
-        });
+        try {
+            $character = DB::transaction(function () use ($data, $request) {
+                $character = Character::create($data + ['user_id' => $request->user()->id]);
+                $character->syncSpellSlots();
+                return $character;
+            });
+        } catch (\Throwable $exception) {
+            if (!empty($data['image_path'])) Storage::disk('local')->delete($data['image_path']);
+            throw $exception;
+        }
 
         return to_route('characters.show', $character)->with('status', 'Personagem criado.');
     }
@@ -111,14 +116,19 @@ class CharacterController extends Controller
     public function update(Request $request, Character $character): RedirectResponse
     {
         abort_unless($character->isOwnedBy($request->user()), 403);
-        $previousImage = $character->image_path;
         $data = $this->validateCharacter($request);
-        $character = DB::transaction(function () use ($character, $data) {
-            $character = Character::whereKey($character->id)->lockForUpdate()->firstOrFail();
-            $character->update($data);
-            $character->syncSpellSlots();
-            return $character;
-        });
+        try {
+            [$character, $previousImage] = DB::transaction(function () use ($character, $data) {
+                $character = Character::whereKey($character->id)->lockForUpdate()->firstOrFail();
+                $previousImage = $character->image_path;
+                $character->update($data);
+                $character->syncSpellSlots();
+                return [$character, $previousImage];
+            });
+        } catch (\Throwable $exception) {
+            if (!empty($data['image_path'])) Storage::disk('local')->delete($data['image_path']);
+            throw $exception;
+        }
 
         if ($previousImage && $previousImage !== $character->image_path) {
             Storage::disk('local')->delete($previousImage);
@@ -130,14 +140,15 @@ class CharacterController extends Controller
     public function destroy(Request $request, Character $character): RedirectResponse
     {
         abort_unless($character->isOwnedBy($request->user()), 403);
-        $image = $character->image_path;
-        $spellImages = $character->spells()->get()->pluck('pivot.image_path')->filter()->all();
-        $character->delete();
-        Storage::disk('local')->delete($spellImages);
-
-        if ($image) {
-            Storage::disk('local')->delete($image);
-        }
+        $paths = DB::transaction(function () use ($character) {
+            $character = Character::whereKey($character->id)->lockForUpdate()->firstOrFail();
+            $paths = DB::table('character_spells')->where('character_id', $character->id)
+                ->whereNotNull('image_path')->pluck('image_path')->all();
+            if ($character->image_path) $paths[] = $character->image_path;
+            $character->delete();
+            return $paths;
+        });
+        Storage::disk('local')->delete($paths);
 
         return to_route('dashboard')->with('status', 'Personagem excluído.');
     }

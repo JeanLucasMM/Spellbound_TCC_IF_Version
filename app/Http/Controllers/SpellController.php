@@ -3,6 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\Spell;
+use App\Models\Character;
+use App\Models\SpellLoadout;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use App\Models\SpellCollection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -71,7 +75,20 @@ class SpellController extends Controller
     public function update(Request $request, Spell $spell): RedirectResponse
     {
         abort_unless($spell->collection->isOwnedBy($request->user()), 403);
-        $spell->update($this->validateSpell($request));
+        $data = $this->validateSpell($request);
+        DB::transaction(function () use ($spell, $data) {
+            $spell->update($data);
+            if (!$spell->concentration) {
+                Character::where('concentration_spell_id', $spell->id)->update(['concentration_spell_id' => null]);
+            }
+            if ($spell->level === 0) {
+                $this->removeFromLoadouts($spell);
+                DB::table('character_spells')->where('spell_id', $spell->id)->update([
+                    'prepared' => false, 'always_prepared' => false, 'cast_without_slot' => false,
+                    'free_casts_max' => 0, 'free_casts_current' => 0, 'free_casts_recovery' => 'manual',
+                ]);
+            }
+        });
 
         return to_route('spells.index', ['collection' => $spell->spell_collection_id])->with('status', 'Feitiço atualizado.');
     }
@@ -80,9 +97,23 @@ class SpellController extends Controller
     {
         abort_unless($spell->collection->isOwnedBy($request->user()), 403);
         $collectionId = $spell->spell_collection_id;
-        $spell->delete();
+        $paths = DB::transaction(function () use ($spell) {
+            $paths = DB::table('character_spells')->where('spell_id', $spell->id)
+                ->whereNotNull('image_path')->pluck('image_path')->all();
+            $this->removeFromLoadouts($spell);
+            $spell->delete();
+            return $paths;
+        });
+        Storage::disk('local')->delete($paths);
 
         return to_route('spells.index', ['collection' => $collectionId])->with('status', 'Feitiço excluído.');
+    }
+
+    private function removeFromLoadouts(Spell $spell): void
+    {
+        SpellLoadout::whereIn('character_id', DB::table('character_spells')
+            ->where('spell_id', $spell->id)->select('character_id'))
+            ->each(fn (SpellLoadout $loadout) => $loadout->removeSpell($spell->id));
     }
 
     private function ownedCollections(Request $request)
@@ -95,7 +126,7 @@ class SpellController extends Controller
         $data = $request->validate([
             'spell_collection_id' => ['required', 'integer', Rule::exists('spell_collections', 'id')->where('user_id', $request->user()->id)->where('type', 'homebrew')],
             'name' => ['required', 'string', 'max:150'],
-            'class_lists' => ['nullable', 'array'],
+            'class_lists' => ['nullable', 'array', 'max:'.count(Spell::LISTS)],
             'class_lists.*' => [Rule::in(array_keys(Spell::LISTS)), 'distinct'],
             'level' => ['required', 'integer', 'between:0,9'],
             'school' => ['required', Rule::in(self::SCHOOLS)],
